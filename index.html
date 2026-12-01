@@ -63,6 +63,11 @@ h1{font-family:var(--font-head);font-size:26px;margin:0;color:var(--ink);text-wr
 .chip[class*="st-"]{border-left:3px solid var(--s)}
 .sum{display:flex;flex-wrap:wrap;gap:8px;margin-bottom:14px}
 .sum .pill{font-size:12px;padding:4px 10px}
+.work{display:flex;flex-wrap:wrap;gap:6px;align-items:center;justify-content:flex-end}
+.work input,.work select{font:inherit;font-size:13px;color:var(--fg);background:var(--bg);border:1px solid var(--line);border-radius:6px;padding:5px 8px}
+.work input{width:150px}.work select{border-left:4px solid var(--s,var(--line))}
+.work .ok{font-size:11px;color:var(--muted);min-width:56px}
+.hint{color:var(--muted);font-size:12px;margin:-6px 0 12px}
 /* editor */
 .editor{background:var(--panel);border:1px solid var(--line);border-radius:12px;padding:16px;margin-bottom:16px;display:grid;grid-template-columns:repeat(auto-fit,minmax(180px,1fr));gap:10px}
 .editor label{display:flex;flex-direction:column;gap:4px;font-size:12px;color:var(--muted)}
@@ -103,6 +108,7 @@ body{margin:0}
   </div>
 
   <div class="sum" id="sum"></div>
+  <p class="hint" id="hint" hidden>ลงชื่อผู้รับผิดชอบและเลือกสถานะได้ในมุมมอง “รายการ” ระบบบันทึกให้ทันที</p>
   <div id="view"></div>
 </div>
 
@@ -126,9 +132,28 @@ function monthEvents(y,m){const p=`${y}-${pad(m+1)}`;const c=celebrates(y,m);con
 function render(){
   for(const b of document.querySelectorAll(".seg button"))b.setAria=b.setAttribute("aria-pressed",String(b.dataset.v===view));
   document.getElementById("label").textContent=view==="year"?`ปี ${cur.y} (พ.ศ. ${cur.y+543})`:`${TH_M[cur.m]} ${cur.y+543}`;
-  summary();const v=document.getElementById("view");v.replaceChildren(view==="year"?yearView():view==="month"?monthView():listView());
+  summary();ownersList();document.getElementById("hint").hidden=view==="list";const v=document.getElementById("view");v.replaceChildren(view==="year"?yearView():view==="month"?monthView():listView());
 }
 const STS=["ไอเดีย","กำลังทำ","รอตรวจ","อนุมัติแล้ว","โพสต์แล้ว"];
+const TEAMS=["P&C","L&D","OPS","HR","AC","Mint","Elle"];
+async function saveWork(it,owner,status,okEl){
+  okEl.textContent="กำลังบันทึก…";
+  try{const r=await fetch(SB+"/rest/v1/rpc/cc_set_work",{method:"POST",headers:{apikey:KEY,Authorization:"Bearer "+KEY,"Content-Type":"application/json"},body:JSON.stringify({p_id:it.id,p_owner:owner,p_status:status})});
+    if(!r.ok)throw new Error(r.status);it.owner=owner;it.status=status;okEl.textContent="บันทึกแล้ว ✓";summary();}
+  catch(e){okEl.textContent="บันทึกไม่ได้ ลองใหม่";}
+}
+function workControls(it){
+  const w=el("div","work");
+  const inp=el("input");inp.placeholder="ใครทำ";inp.value=it.owner||"";inp.maxLength=60;inp.setAttribute("list","owners");inp.setAttribute("aria-label","ผู้รับผิดชอบ");
+  const sel=el("select","st-"+(it.status||"ไอเดีย"));sel.setAttribute("aria-label","สถานะ");
+  for(const s of STS){const o=el("option",null,s);o.value=s;sel.append(o);}sel.value=it.status||"ไอเดีย";
+  const ok=el("span","ok");
+  sel.onchange=()=>{sel.className="st-"+sel.value;saveWork(it,inp.value.trim(),sel.value,ok);};
+  inp.onchange=()=>saveWork(it,inp.value.trim(),sel.value,ok);
+  w.append(inp,sel,ok);return w;
+}
+function ownersList(){let dl=document.getElementById("owners");if(!dl){dl=el("datalist");dl.id="owners";document.body.append(dl);}
+  const names=new Set(TEAMS);items.forEach(i=>i.owner&&names.add(i.owner));dl.replaceChildren(...[...names].map(n=>{const o=el("option");o.value=n;return o;}));}
 function summary(){const box=document.getElementById("sum");box.replaceChildren();
   const list=view==="year"?items.filter(i=>i.date&&i.date.startsWith(cur.y+"-")):monthEvents(cur.y,cur.m).filter(i=>!i.cel);
   for(const s of STS){const n=list.filter(i=>i.status===s).length;box.append(el("span","pill st-"+s,s+" "+n));}}
@@ -177,10 +202,10 @@ function listView(){
     const r=el("div","row"+(it.cel?" cel":""));const [y,m,d]=it.date.split("-").map(Number);
     r.append(el("div","d",`${TH_D[new Date(y,m-1,d).getDay()]}. ${d} ${TH_M[m-1].slice(0,3)}.`));
     const mid=el("div");mid.append(el("div","t",it.title));
-    const meta=[it.channel,it.format,it.owner].filter(Boolean).join(" · ");if(meta)mid.append(el("div","m",meta));
+    const meta=[it.channel,it.format,it.cel?it.owner:null].filter(Boolean).join(" · ");if(meta)mid.append(el("div","m",meta));
     if(it.note)mid.append(el("div","m",it.note));r.append(mid);
     const right=el("div");right.style.display="flex";right.style.gap="6px";right.style.alignItems="center";
-    if(it.status)right.append(el("span","pill st-"+it.status,it.status));
+    if(it.cel){}else{right.append(workControls(it));}
     
     r.append(right);l.append(r);
   }
