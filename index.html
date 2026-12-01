@@ -34,7 +34,22 @@ h1{font-family:var(--font-head);font-size:26px;margin:0;color:var(--ink);text-wr
 .mini th{color:var(--muted);font-weight:500;font-size:10px;padding-bottom:4px}
 .mini td{text-align:center;padding:3px 0;position:relative}
 .mini td.out{color:transparent}
-.mini td.c{color:var(--accent);font-weight:700}
+.mini td.c button{background:var(--accent);color:#fff;font-weight:700}
+.mini td button{all:unset;display:inline-block;width:24px;height:24px;line-height:24px;border-radius:50%;cursor:pointer;text-align:center}
+.mini td button:hover{background:var(--chip)}
+.mini td button:focus-visible{outline:2px solid var(--accent)}
+.cell{cursor:pointer}.cell:hover{background:var(--chip)}.cell.out{cursor:default}.cell.out:hover{background:var(--bg)}
+.chip.cel{cursor:pointer}
+.scrim{position:fixed;inset:0;background:rgba(0,0,0,.35);z-index:20}
+.panel{position:fixed;top:0;right:0;bottom:0;width:min(420px,100%);background:var(--panel);border-left:1px solid var(--line);z-index:21;overflow:auto;
+  padding:calc(20px + env(safe-area-inset-top,0px)) max(18px,env(safe-area-inset-right,0px)) calc(20px + env(safe-area-inset-bottom,0px)) 18px;display:flex;flex-direction:column;gap:12px}
+.panel h2{font-family:var(--font-head);margin:0;color:var(--ink);font-size:20px}
+.panel .card{border:1px solid var(--line);border-radius:10px;padding:12px;display:flex;flex-direction:column;gap:6px}
+.panel .card.cel{border-color:var(--accent)}
+.panel .card .t{font-weight:600}.panel .card.cel .t{color:var(--accent)}
+.panel .card .m{color:var(--muted);font-size:12px}
+.panel .top{display:flex;justify-content:space-between;align-items:center;gap:8px}
+
 .mini td.e::after{content:"";position:absolute;left:50%;bottom:0;width:4px;height:4px;margin-left:-2px;border-radius:50%;background:var(--ink)}
 .mini td.t{outline:1.5px solid var(--today);border-radius:50%}
 /* month */
@@ -112,7 +127,7 @@ body{margin:0}
   </div>
 
   <div class="sum" id="sum"></div>
-  <p class="hint" id="hint" hidden>ลงชื่อผู้รับผิดชอบและเลือกสถานะได้ในมุมมอง “รายการ” ระบบบันทึกให้ทันที</p>
+  <p class="hint" id="hint" hidden>กดวันที่หรือคอนเทนต์เพื่อดูรายละเอียด ลงชื่อคนทำ และเปลี่ยนสถานะ ระบบบันทึกให้ทันที</p>
   <div id="view"></div>
 </div>
 
@@ -158,6 +173,24 @@ function workControls(it){
 }
 function ownersList(){let dl=document.getElementById("owners");if(!dl){dl=el("datalist");dl.id="owners";document.body.append(dl);}
   const names=new Set(TEAMS);items.forEach(i=>i.owner&&names.add(i.owner));dl.replaceChildren(...[...names].map(n=>{const o=el("option");o.value=n;return o;}));}
+function openDay(ds){
+  closeDay();const [y,m,d]=ds.split("-").map(Number);
+  const scrim=el("div","scrim");scrim.onclick=closeDay;
+  const p=el("aside","panel");p.setAttribute("role","dialog");p.setAttribute("aria-modal","true");p.id="panel";
+  const top=el("div","top");const h=el("h2",null,`${TH_D[new Date(y,m-1,d).getDay()]}. ${d} ${TH_M[m-1]} ${y+543}`);
+  const x=el("button","btn","ปิด");x.type="button";x.onclick=closeDay;top.append(h,x);p.append(top);
+  const list=[];const c=d===1?celebrates(y,m-1):null;if(c)list.push(c);list.push(...eventsOn(ds));
+  if(!list.length)p.append(el("div","empty","วันนี้ยังไม่มีคอนเทนต์"));
+  for(const it of list){const card=el("div","card"+(it.cel?" cel":""));card.append(el("div","t",it.title));
+    const meta=[it.channel,it.format].filter(Boolean).join(" · ");if(meta)card.append(el("div","m",meta));
+    if(it.note)card.append(el("div","m",it.note));
+    if(it.cel)card.append(el("div","m","โพสต์ประจำทุกวันที่ 1 · ผู้รับผิดชอบ "+it.owner));else card.append(workControls(it));
+    p.append(card);}
+  const mv=el("button","btn","ดูทั้งเดือน →");mv.type="button";mv.onclick=()=>{closeDay();cur={y,m:m-1};setView("month");};p.append(mv);
+  document.body.append(scrim,p);x.focus();
+}
+function closeDay(){document.querySelectorAll(".scrim,#panel").forEach(e=>e.remove());}
+document.addEventListener("keydown",e=>{if(e.key==="Escape")closeDay();});
 function summary(){const box=document.getElementById("sum");box.replaceChildren();
   const list=view==="year"?items.filter(i=>i.date&&i.date.startsWith(cur.y+"-")):monthEvents(cur.y,cur.m).filter(i=>!i.cel);
   for(const s of STS){const n=list.filter(i=>i.status===s).length;const b=el("button","pill st-"+s,s+" "+n);b.type="button";
@@ -174,11 +207,11 @@ function yearView(){
     const first=new Date(cur.y,m,1).getDay(),days=new Date(cur.y,m+1,0).getDate();
     let r=el("tr");for(let i=0;i<first;i++)r.append(el("td","out","·"));
     for(let d=1;d<=days;d++){
-      const ds=iso(cur.y,m,d),td=el("td",null,d);
+      const ds=iso(cur.y,m,d),td=el("td");const bt=el("button",null,d);bt.type="button";bt.onclick=()=>openDay(ds);td.append(bt);
       if(d===1&&celebrates(cur.y,m))td.classList.add("c");
       if(eventsOn(ds).length)td.classList.add("e");
       if(ds===todayIso)td.classList.add("t");
-      const n=eventsOn(ds).length+(d===1&&celebrates(cur.y,m)?1:0);if(n)td.title=`${n} คอนเทนต์`;
+      const n=eventsOn(ds).length+(d===1&&celebrates(cur.y,m)?1:0);bt.setAttribute("aria-label",`${d} ${TH_M[m]}${n?` · ${n} คอนเทนต์`:""}`);if(n)bt.title=`${n} คอนเทนต์ — กดเพื่อดู`;
       r.append(td);if((first+d)%7===0){t.append(r);r=el("tr");}
     }
     if(r.children.length)t.append(r);box.append(t);g.append(box);
@@ -194,10 +227,10 @@ function monthView(){
     const d=i-first+1,c=el("div","cell");
     if(d<1||d>days){c.classList.add("out");g.append(c);continue;}
     const ds=iso(cur.y,cur.m,d);if(ds===todayIso)c.classList.add("today");
-    c.append(el("span","n",d));
+    c.append(el("span","n",d));c.onclick=e=>{if(e.target.closest(".work"))return;openDay(ds);};
     const cel=d===1?celebrates(cur.y,cur.m):null;
     if(cel)c.append(el("div","chip cel","★ Bonchon Celebrates"));
-    for(const it of eventsOn(ds).filter(shown)){const b=el("button","chip"+(it.status?" st-"+it.status:""),it.title);b.type="button";b.title=[it.channel,it.owner,it.status].filter(Boolean).join(" · ");c.append(b);}
+    for(const it of eventsOn(ds).filter(shown)){const b=el("button","chip"+(it.status?" st-"+it.status:""),it.title);b.type="button";b.title=[it.channel,it.owner,it.status].filter(Boolean).join(" · ");b.onclick=e=>{e.stopPropagation();openDay(ds);};c.append(b);}
     g.append(c);
   }
   return w;
