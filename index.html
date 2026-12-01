@@ -1,0 +1,199 @@
+<!doctype html>
+<html lang="th"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Bonchon Celebrates Calendar</title>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans+Thai:wght@400;500;600&family=Bai+Jamjuree:wght@600;700&display=swap">
+<style>
+/* Layout: toolbar + one switchable view (year grid / month grid / list); Bonchon Celebrates auto-pinned on day 1 */
+:root{
+  --bg:#fbf8f6;--panel:#ffffff;--fg:#26201d;--muted:#7a6d66;--line:#ece4de;
+  --accent:#c2410c;--accent-soft:#fde7d9;--ink:#2b2a6b;--chip:#eef0fb;--today:#2b2a6b;
+  --font-body:"IBM Plex Sans Thai",system-ui,sans-serif;--font-head:"Bai Jamjuree","IBM Plex Sans Thai",system-ui,sans-serif;
+}
+@media (prefers-color-scheme:dark){:root:not([data-theme="light"]){--bg:#171412;--panel:#211d1a;--fg:#f1ebe7;--muted:#a99c94;--line:#342d29;--accent:#fb8a4c;--accent-soft:#4a2716;--ink:#b9b8ff;--chip:#2a2b45;--today:#b9b8ff;color-scheme:dark}}
+:root[data-theme="dark"]{--bg:#171412;--panel:#211d1a;--fg:#f1ebe7;--muted:#a99c94;--line:#342d29;--accent:#fb8a4c;--accent-soft:#4a2716;--ink:#b9b8ff;--chip:#2a2b45;--today:#b9b8ff;color-scheme:dark}
+body{background:var(--bg);color:var(--fg);font-family:var(--font-body);font-size:14px}
+.wrap{max-width:1100px;margin:0 auto;padding-block:20px 40px;padding-left:max(16px,env(safe-area-inset-left,0px));padding-right:max(16px,env(safe-area-inset-right,0px))}
+h1{font-family:var(--font-head);font-size:26px;margin:0;color:var(--ink);text-wrap:balance}
+.sub{color:var(--muted);margin:4px 0 16px}
+.bar{display:flex;flex-wrap:wrap;gap:10px;align-items:center;margin-bottom:16px}
+.seg{display:inline-flex;border:1px solid var(--line);border-radius:8px;overflow:hidden;background:var(--panel)}
+.seg button{border:0;background:none;padding:8px 14px;font:inherit;color:var(--fg);cursor:pointer}
+.seg button[aria-pressed="true"]{background:var(--ink);color:var(--bg)}
+.nav{display:flex;align-items:center;gap:6px}
+.nav b{font-family:var(--font-head);font-size:18px;min-width:150px;text-align:center}
+.btn{border:1px solid var(--line);background:var(--panel);color:var(--fg);border-radius:8px;padding:7px 12px;font:inherit;cursor:pointer}
+.btn.primary{background:var(--accent);border-color:var(--accent);color:#fff}
+.btn:focus-visible,.seg button:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
+.grow{flex:1}
+.legend{display:flex;gap:14px;color:var(--muted);font-size:12px;flex-wrap:wrap}
+.dot{display:inline-block;width:8px;height:8px;border-radius:50%;margin-right:5px;vertical-align:middle}
+/* year */
+.year{display:grid;grid-template-columns:repeat(auto-fill,minmax(230px,1fr));gap:22px}
+.mini h3{font-family:var(--font-head);font-size:13px;letter-spacing:.08em;text-align:center;margin:0 0 6px;color:var(--ink);cursor:pointer}
+.mini table{width:100%;border-collapse:collapse;font-variant-numeric:tabular-nums;font-size:12px}
+.mini th{color:var(--muted);font-weight:500;font-size:10px;padding-bottom:4px}
+.mini td{text-align:center;padding:3px 0;position:relative}
+.mini td.out{color:transparent}
+.mini td.c{color:var(--accent);font-weight:700}
+.mini td.e::after{content:"";position:absolute;left:50%;bottom:0;width:4px;height:4px;margin-left:-2px;border-radius:50%;background:var(--ink)}
+.mini td.t{outline:1.5px solid var(--today);border-radius:50%}
+/* month */
+.mwrap{overflow-x:auto}
+.month{display:grid;grid-template-columns:repeat(7,minmax(96px,1fr));border:1px solid var(--line);border-radius:10px;overflow:hidden;background:var(--panel);min-width:680px}
+.month .h{padding:8px;font-size:12px;color:var(--muted);border-bottom:1px solid var(--line);text-align:center}
+.cell{min-height:104px;border-right:1px solid var(--line);border-bottom:1px solid var(--line);padding:6px;display:flex;flex-direction:column;gap:4px;min-width:0}
+.cell:nth-child(7n){border-right:0}
+.cell .n{font-size:12px;color:var(--muted);font-variant-numeric:tabular-nums}
+.cell.out{background:var(--bg)}
+.cell.today .n{color:var(--today);font-weight:700}
+.chip{font-size:12px;line-height:1.35;padding:3px 6px;border-radius:5px;background:var(--chip);color:var(--fg);border:0;text-align:left;font-family:inherit;cursor:pointer;overflow-wrap:anywhere}
+.chip.cel{background:var(--accent-soft);color:var(--accent);font-weight:600;cursor:default}
+/* list */
+.list{display:flex;flex-direction:column;gap:8px}
+.row{display:grid;grid-template-columns:110px 1fr auto;gap:12px;align-items:start;background:var(--panel);border:1px solid var(--line);border-radius:10px;padding:10px 12px}
+.row .d{font-variant-numeric:tabular-nums;color:var(--muted)}
+.row .t{font-weight:600}
+.row .m{color:var(--muted);font-size:12px;margin-top:2px}
+.row.cel{border-color:var(--accent)}
+.row.cel .t{color:var(--accent)}
+.pill{font-size:11px;padding:2px 8px;border-radius:999px;background:var(--chip);white-space:nowrap}
+.empty{color:var(--muted);padding:24px;text-align:center;border:1px dashed var(--line);border-radius:10px}
+/* editor */
+.editor{background:var(--panel);border:1px solid var(--line);border-radius:12px;padding:16px;margin-bottom:16px;display:grid;grid-template-columns:repeat(auto-fit,minmax(180px,1fr));gap:10px}
+.editor label{display:flex;flex-direction:column;gap:4px;font-size:12px;color:var(--muted)}
+.editor input,.editor select,.editor textarea{font:inherit;color:var(--fg);background:var(--bg);border:1px solid var(--line);border-radius:6px;padding:7px}
+.editor .full{grid-column:1/-1}
+.editor .acts{grid-column:1/-1;display:flex;gap:8px;flex-wrap:wrap;align-items:center}
+.msg{color:var(--muted);font-size:12px}
+@media (max-width:560px){.row{grid-template-columns:1fr}.nav b{min-width:110px}}
+@media (prefers-reduced-motion:reduce){*{transition:none!important}}
+body{margin:0}
+</style>
+</head><body>
+
+<div class="wrap">
+  <h1>Bonchon Celebrates Calendar</h1>
+  <p class="sub">แผนคอนเทนต์ L5 · People &amp; Culture · Bonchon Celebrates โพสต์ทุกวันที่ 1 ของเดือน</p>
+
+  <div class="bar">
+    <div class="seg" role="group" aria-label="มุมมอง">
+      <button id="v-year" data-v="year">รายปี</button>
+      <button id="v-month" data-v="month">รายเดือน</button>
+      <button id="v-list" data-v="list">รายการ</button>
+    </div>
+    <div class="nav">
+      <button class="btn" id="prev" aria-label="ก่อนหน้า">‹</button>
+      <b id="label"></b>
+      <button class="btn" id="next" aria-label="ถัดไป">›</button>
+      <button class="btn" id="today">วันนี้</button>
+    </div>
+    <span class="grow"></span>
+    
+  </div>
+
+  <div class="legend" style="margin-bottom:14px">
+    <span><span class="dot" style="background:var(--accent)"></span>Bonchon Celebrates (ทุกวันที่ 1)</span>
+    <span><span class="dot" style="background:var(--ink)"></span>คอนเทนต์อื่น</span>
+    <span id="status">กำลังโหลดแผน…</span>
+  </div>
+
+  <div id="view"></div>
+</div>
+
+<script>
+const TH_M=["มกราคม","กุมภาพันธ์","มีนาคม","เมษายน","พฤษภาคม","มิถุนายน","กรกฎาคม","สิงหาคม","กันยายน","ตุลาคม","พฤศจิกายน","ธันวาคม"];
+const TH_D=["อา","จ","อ","พ","พฤ","ศ","ส"];
+const START={y:2026,m:11}; // Celebrates series starts Dec 2026
+const now=new Date();
+let view="year",cur={y:now.getFullYear()+(now.getMonth()===11?1:0),m:(now.getMonth()+1)%12};
+let items=[],db=null,canWrite=false,editing=null;
+try{const s=JSON.parse(localStorage.getItem("cal-view")||"{}");if(s.view)view=s.view;}catch(e){}
+
+const pad=n=>String(n).padStart(2,"0");
+const iso=(y,m,d)=>`${y}-${pad(m+1)}-${pad(d)}`;
+const todayIso=iso(now.getFullYear(),now.getMonth(),now.getDate());
+function el(tag,cls,text){const e=document.createElement(tag);if(cls)e.className=cls;if(text!=null)e.textContent=text;return e;}
+function celebrates(y,m){return (y>START.y||(y===START.y&&m>=START.m))?{date:iso(y,m,1),title:`Bonchon Celebrates ${TH_M[m].slice(0,3)}. — เลื่อนตำแหน่ง · ชื่นชม KPI · ครบรอบ`,channel:"Bonchon Club",owner:"L&D",cel:true}:null;}
+function eventsOn(d){return items.filter(i=>i.date===d);}
+function monthEvents(y,m){const p=`${y}-${pad(m+1)}`;const c=celebrates(y,m);const list=items.filter(i=>i.date&&i.date.startsWith(p));return (c?[c]:[]).concat(list).sort((a,b)=>a.date<b.date?-1:a.date>b.date?1:(a.cel?-1:1));}
+
+function render(){
+  for(const b of document.querySelectorAll(".seg button"))b.setAria=b.setAttribute("aria-pressed",String(b.dataset.v===view));
+  document.getElementById("label").textContent=view==="year"?`ปี ${cur.y} (พ.ศ. ${cur.y+543})`:`${TH_M[cur.m]} ${cur.y+543}`;
+  const v=document.getElementById("view");v.replaceChildren(view==="year"?yearView():view==="month"?monthView():listView());
+}
+function yearView(){
+  const g=el("div","year");
+  for(let m=0;m<12;m++){
+    const box=el("div","mini");const h=el("h3",null,TH_M[m].toUpperCase());h.tabIndex=0;
+    h.onclick=h.onkeydown=e=>{if(e.type==="keydown"&&e.key!=="Enter")return;cur.m=m;setView("month");};
+    box.append(h);
+    const t=el("table");const hr=el("tr");TH_D.forEach(d=>hr.append(el("th",null,d)));t.append(hr);
+    const first=new Date(cur.y,m,1).getDay(),days=new Date(cur.y,m+1,0).getDate();
+    let r=el("tr");for(let i=0;i<first;i++)r.append(el("td","out","·"));
+    for(let d=1;d<=days;d++){
+      const ds=iso(cur.y,m,d),td=el("td",null,d);
+      if(d===1&&celebrates(cur.y,m))td.classList.add("c");
+      if(eventsOn(ds).length)td.classList.add("e");
+      if(ds===todayIso)td.classList.add("t");
+      const n=eventsOn(ds).length+(d===1&&celebrates(cur.y,m)?1:0);if(n)td.title=`${n} คอนเทนต์`;
+      r.append(td);if((first+d)%7===0){t.append(r);r=el("tr");}
+    }
+    if(r.children.length)t.append(r);box.append(t);g.append(box);
+  }
+  return g;
+}
+function monthView(){
+  const w=el("div","mwrap"),g=el("div","month");w.append(g);
+  TH_D.forEach(d=>g.append(el("div","h",d)));
+  const first=new Date(cur.y,cur.m,1).getDay(),days=new Date(cur.y,cur.m+1,0).getDate();
+  const total=Math.ceil((first+days)/7)*7;
+  for(let i=0;i<total;i++){
+    const d=i-first+1,c=el("div","cell");
+    if(d<1||d>days){c.classList.add("out");g.append(c);continue;}
+    const ds=iso(cur.y,cur.m,d);if(ds===todayIso)c.classList.add("today");
+    c.append(el("span","n",d));
+    const cel=d===1?celebrates(cur.y,cur.m):null;
+    if(cel)c.append(el("div","chip cel","★ Bonchon Celebrates"));
+    for(const it of eventsOn(ds)){const b=el("button","chip",it.title);b.type="button";b.title=[it.channel,it.owner,it.status].filter(Boolean).join(" · ");c.append(b);}
+    g.append(c);
+  }
+  return w;
+}
+function listView(){
+  const l=el("div","list");const ev=monthEvents(cur.y,cur.m);
+  if(!ev.length){l.append(el("div","empty","ยังไม่มีคอนเทนต์ในเดือนนี้"));return l;}
+  for(const it of ev){
+    const r=el("div","row"+(it.cel?" cel":""));const [y,m,d]=it.date.split("-").map(Number);
+    r.append(el("div","d",`${TH_D[new Date(y,m-1,d).getDay()]}. ${d} ${TH_M[m-1].slice(0,3)}.`));
+    const mid=el("div");mid.append(el("div","t",it.title));
+    const meta=[it.channel,it.format,it.owner].filter(Boolean).join(" · ");if(meta)mid.append(el("div","m",meta));
+    if(it.note)mid.append(el("div","m",it.note));r.append(mid);
+    const right=el("div");right.style.display="flex";right.style.gap="6px";right.style.alignItems="center";
+    if(it.status)right.append(el("span","pill",it.status));
+    
+    r.append(right);l.append(r);
+  }
+  return l;
+}
+function setView(v){view=v;try{localStorage.setItem("cal-view",JSON.stringify({view}))}catch(e){}render();}
+document.querySelectorAll(".seg button").forEach(b=>b.onclick=()=>setView(b.dataset.v));
+function step(n){if(view==="year")cur.y+=n;else{cur.m+=n;if(cur.m<0){cur.m=11;cur.y--}if(cur.m>11){cur.m=0;cur.y++}}render();}
+document.getElementById("prev").onclick=()=>step(-1);
+document.getElementById("next").onclick=()=>step(1);
+document.getElementById("today").onclick=()=>{cur={y:now.getFullYear(),m:now.getMonth()};render();};
+
+const SB="https://gwzsjlxvvpuslevlfqdt.supabase.co",KEY="sb_publishable_krV9mWs-5fZEXEGNUfVrcw_5t64sWCd";
+render();
+async function load(){
+  const st=document.getElementById("status");
+  try{
+    const r=await fetch(SB+"/rest/v1/cc_events?select=id,date,title,channel,format,owner,status,note&order=date",{headers:{apikey:KEY,Authorization:"Bearer "+KEY}});
+    if(!r.ok)throw new Error(r.status);
+    items=await r.json();st.textContent=items.length+" คอนเทนต์ในแผน · อัปเดตล่าสุด "+new Date().toLocaleTimeString("th-TH",{hour:"2-digit",minute:"2-digit"});render();
+  }catch(e){st.textContent="โหลดแผนไม่ได้ ลองรีเฟรชหน้า";}
+}
+load();setInterval(load,300000);
+</script>
+
+</body></html>
