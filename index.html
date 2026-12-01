@@ -58,6 +58,11 @@ h1{font-family:var(--font-head);font-size:26px;margin:0;color:var(--ink);text-wr
 .row.cel .t{color:var(--accent)}
 .pill{font-size:11px;padding:2px 8px;border-radius:999px;background:var(--chip);white-space:nowrap}
 .empty{color:var(--muted);padding:24px;text-align:center;border:1px dashed var(--line);border-radius:10px}
+.st-ไอเดีย{--s:#8a8079}.st-กำลังทำ{--s:#2563eb}.st-รอตรวจ{--s:#ca8a04}.st-อนุมัติแล้ว{--s:#0d9488}.st-โพสต์แล้ว{--s:#16a34a}
+.pill{border:1px solid var(--s,var(--line));color:var(--s,var(--fg));background:transparent;font-weight:600}
+.chip[class*="st-"]{border-left:3px solid var(--s)}
+.sum{display:flex;flex-wrap:wrap;gap:8px;margin-bottom:14px}
+.sum .pill{font-size:12px;padding:4px 10px}
 /* editor */
 .editor{background:var(--panel);border:1px solid var(--line);border-radius:12px;padding:16px;margin-bottom:16px;display:grid;grid-template-columns:repeat(auto-fit,minmax(180px,1fr));gap:10px}
 .editor label{display:flex;flex-direction:column;gap:4px;font-size:12px;color:var(--muted)}
@@ -97,6 +102,7 @@ body{margin:0}
     <span id="status">กำลังโหลดแผน…</span>
   </div>
 
+  <div class="sum" id="sum"></div>
   <div id="view"></div>
 </div>
 
@@ -120,8 +126,12 @@ function monthEvents(y,m){const p=`${y}-${pad(m+1)}`;const c=celebrates(y,m);con
 function render(){
   for(const b of document.querySelectorAll(".seg button"))b.setAria=b.setAttribute("aria-pressed",String(b.dataset.v===view));
   document.getElementById("label").textContent=view==="year"?`ปี ${cur.y} (พ.ศ. ${cur.y+543})`:`${TH_M[cur.m]} ${cur.y+543}`;
-  const v=document.getElementById("view");v.replaceChildren(view==="year"?yearView():view==="month"?monthView():listView());
+  summary();const v=document.getElementById("view");v.replaceChildren(view==="year"?yearView():view==="month"?monthView():listView());
 }
+const STS=["ไอเดีย","กำลังทำ","รอตรวจ","อนุมัติแล้ว","โพสต์แล้ว"];
+function summary(){const box=document.getElementById("sum");box.replaceChildren();
+  const list=view==="year"?items.filter(i=>i.date&&i.date.startsWith(cur.y+"-")):monthEvents(cur.y,cur.m).filter(i=>!i.cel);
+  for(const s of STS){const n=list.filter(i=>i.status===s).length;box.append(el("span","pill st-"+s,s+" "+n));}}
 function yearView(){
   const g=el("div","year");
   for(let m=0;m<12;m++){
@@ -155,7 +165,7 @@ function monthView(){
     c.append(el("span","n",d));
     const cel=d===1?celebrates(cur.y,cur.m):null;
     if(cel)c.append(el("div","chip cel","★ Bonchon Celebrates"));
-    for(const it of eventsOn(ds)){const b=el("button","chip",it.title);b.type="button";b.title=[it.channel,it.owner,it.status].filter(Boolean).join(" · ");c.append(b);}
+    for(const it of eventsOn(ds)){const b=el("button","chip"+(it.status?" st-"+it.status:""),it.title);b.type="button";b.title=[it.channel,it.owner,it.status].filter(Boolean).join(" · ");c.append(b);}
     g.append(c);
   }
   return w;
@@ -170,7 +180,7 @@ function listView(){
     const meta=[it.channel,it.format,it.owner].filter(Boolean).join(" · ");if(meta)mid.append(el("div","m",meta));
     if(it.note)mid.append(el("div","m",it.note));r.append(mid);
     const right=el("div");right.style.display="flex";right.style.gap="6px";right.style.alignItems="center";
-    if(it.status)right.append(el("span","pill",it.status));
+    if(it.status)right.append(el("span","pill st-"+it.status,it.status));
     
     r.append(right);l.append(r);
   }
