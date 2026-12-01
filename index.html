@@ -62,7 +62,9 @@ h1{font-family:var(--font-head);font-size:26px;margin:0;color:var(--ink);text-wr
 .pill{border:1px solid var(--s,var(--line));color:var(--s,var(--fg));background:transparent;font-weight:600}
 .chip[class*="st-"]{border-left:3px solid var(--s)}
 .sum{display:flex;flex-wrap:wrap;gap:8px;margin-bottom:14px}
-.sum .pill{font-size:12px;padding:4px 10px}
+.sum .pill{font-size:12px;padding:4px 10px;cursor:pointer;font-family:inherit}
+.sum .pill[aria-pressed="true"]{background:var(--s);color:var(--bg)}
+.sum .pill:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
 .work{display:flex;flex-wrap:wrap;gap:6px;align-items:center}
 .row>div:last-child{grid-column:2}
 @media (max-width:560px){.row>div:last-child{grid-column:1}}
@@ -120,7 +122,7 @@ const TH_D=["อา","จ","อ","พ","พฤ","ศ","ส"];
 const START={y:2026,m:11}; // Celebrates series starts Dec 2026
 const now=new Date();
 let view="year",cur={y:now.getFullYear()+(now.getMonth()===11?1:0),m:(now.getMonth()+1)%12};
-let items=[],db=null,canWrite=false,editing=null;
+let filter=null,items=[],db=null,canWrite=false,editing=null;
 try{const s=JSON.parse(localStorage.getItem("cal-view")||"{}");if(s.view)view=s.view;}catch(e){}
 
 const pad=n=>String(n).padStart(2,"0");
@@ -158,7 +160,10 @@ function ownersList(){let dl=document.getElementById("owners");if(!dl){dl=el("da
   const names=new Set(TEAMS);items.forEach(i=>i.owner&&names.add(i.owner));dl.replaceChildren(...[...names].map(n=>{const o=el("option");o.value=n;return o;}));}
 function summary(){const box=document.getElementById("sum");box.replaceChildren();
   const list=view==="year"?items.filter(i=>i.date&&i.date.startsWith(cur.y+"-")):monthEvents(cur.y,cur.m).filter(i=>!i.cel);
-  for(const s of STS){const n=list.filter(i=>i.status===s).length;box.append(el("span","pill st-"+s,s+" "+n));}}
+  for(const s of STS){const n=list.filter(i=>i.status===s).length;const b=el("button","pill st-"+s,s+" "+n);b.type="button";
+    b.setAttribute("aria-pressed",String(filter===s));b.onclick=()=>{filter=filter===s?null:s;if(view==="year")view="list";render();};box.append(b);}
+  if(filter){const c=el("button","pill","✕ ดูทั้งหมด");c.type="button";c.onclick=()=>{filter=null;render();};box.append(c);}}
+function shown(it){return !filter||it.cel||it.status===filter;}
 function yearView(){
   const g=el("div","year");
   for(let m=0;m<12;m++){
@@ -192,14 +197,14 @@ function monthView(){
     c.append(el("span","n",d));
     const cel=d===1?celebrates(cur.y,cur.m):null;
     if(cel)c.append(el("div","chip cel","★ Bonchon Celebrates"));
-    for(const it of eventsOn(ds)){const b=el("button","chip"+(it.status?" st-"+it.status:""),it.title);b.type="button";b.title=[it.channel,it.owner,it.status].filter(Boolean).join(" · ");c.append(b);}
+    for(const it of eventsOn(ds).filter(shown)){const b=el("button","chip"+(it.status?" st-"+it.status:""),it.title);b.type="button";b.title=[it.channel,it.owner,it.status].filter(Boolean).join(" · ");c.append(b);}
     g.append(c);
   }
   return w;
 }
 function listView(){
-  const l=el("div","list");const ev=monthEvents(cur.y,cur.m);
-  if(!ev.length){l.append(el("div","empty","ยังไม่มีคอนเทนต์ในเดือนนี้"));return l;}
+  const l=el("div","list");const ev=monthEvents(cur.y,cur.m).filter(it=>!filter||it.status===filter);
+  if(!ev.length){l.append(el("div","empty",""+(filter?"ไม่มีงานสถานะ “"+filter+"” ในเดือนนี้":"ยังไม่มีคอนเทนต์ในเดือนนี้")));return l;}
   for(const it of ev){
     const r=el("div","row"+(it.cel?" cel":""));const [y,m,d]=it.date.split("-").map(Number);
     r.append(el("div","d",`${TH_D[new Date(y,m-1,d).getDay()]}. ${d} ${TH_M[m-1].slice(0,3)}.`));
