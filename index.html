@@ -95,6 +95,29 @@ h1{font-family:var(--font-head);font-size:26px;margin:0;color:var(--ink);text-wr
 .editor .acts{grid-column:1/-1;display:flex;gap:8px;flex-wrap:wrap;align-items:center}
 .msg{color:var(--muted);font-size:12px}
 @media (max-width:560px){.row{grid-template-columns:1fr}.nav b{min-width:110px}}
+/* due-date warnings */
+.due{display:inline-block;font-size:11px;font-weight:600;padding:1px 7px;border-radius:999px;margin-left:6px;vertical-align:middle}
+.due.late{background:#dc2626;color:#fff}.due.soon{background:#f59e0b;color:#1c1917}
+.row.late{border-color:#dc2626}.chip.late{outline:1.5px solid #dc2626}
+.sum .pill.alert{--s:#dc2626}
+.sum .lbl{font-size:12px;color:var(--muted);align-self:center}
+/* edit mode */
+.btn.on{background:var(--accent-soft);border-color:var(--accent);color:var(--accent);font-weight:600}
+.lnk{all:unset;cursor:pointer;color:var(--ink);font-size:12px;text-decoration:underline}
+.lnk:focus-visible{outline:2px solid var(--accent)}
+.panel .editor{grid-template-columns:1fr 1fr;margin:0;padding:0;border:0}
+.panel .editor .msg.err{color:#dc2626}
+.live{display:inline-block;width:7px;height:7px;border-radius:50%;background:#9ca3af;margin-right:5px;vertical-align:middle}
+.live.on{background:#16a34a}
+/* phone: month grid fits the screen, chips become colour bars */
+@media (max-width:640px){
+  .month{min-width:0;grid-template-columns:repeat(7,minmax(0,1fr))}
+  .month .h{padding:6px 0}
+  .cell{min-height:58px;padding:4px 3px;gap:3px}
+  .cell .chip{font-size:0;line-height:0;height:6px;padding:0;border-radius:3px;border-left-width:0;background:var(--s,var(--ink))}
+  .cell .chip.cel{background:var(--accent)}
+  .cell .chip.late{outline:0;background:#dc2626}
+}
 @media (prefers-reduced-motion:reduce){*{transition:none!important}}
 body{margin:0}
 </style>
@@ -117,48 +140,61 @@ body{margin:0}
       <button class="btn" id="today">วันนี้</button>
     </div>
     <span class="grow"></span>
-    
+    <button class="btn" id="add" type="button" hidden>+ เพิ่มงาน</button>
+    <button class="btn" id="edit" type="button">✎ โหมดแก้ไข</button>
   </div>
 
   <div class="legend" style="margin-bottom:14px">
     <span><span class="dot" style="background:var(--accent)"></span>Bonchon Celebrates (ทุกวันที่ 1)</span>
     <span><span class="dot" style="background:var(--ink)"></span>คอนเทนต์อื่น</span>
-    <span id="status">กำลังโหลดแผน…</span>
+    <span><span class="live" id="live" title="การเชื่อมต่อแบบเรียลไทม์"></span><span id="status">กำลังโหลดแผน…</span></span>
   </div>
 
   <div class="sum" id="sum"></div>
-  <p class="hint" id="hint" hidden>กดวันที่หรือคอนเทนต์เพื่อดูรายละเอียด ลงชื่อคนทำ และเปลี่ยนสถานะ ระบบบันทึกให้ทันที</p>
+  <p class="hint" id="hint" hidden>กดวันที่หรือคอนเทนต์เพื่อดูรายละเอียด ลงชื่อคนทำ และเปลี่ยนสถานะ ระบบบันทึกให้ทันที · จุดเขียวข้างบน = ใครแก้ จอนี้อัปเดตเอง</p>
   <div id="view"></div>
 </div>
 
-<script>
+<script type="module">
 const TH_M=["มกราคม","กุมภาพันธ์","มีนาคม","เมษายน","พฤษภาคม","มิถุนายน","กรกฎาคม","สิงหาคม","กันยายน","ตุลาคม","พฤศจิกายน","ธันวาคม"];
 const TH_D=["อา","จ","อ","พ","พฤ","ศ","ส"];
 const START={y:2026,m:11}; // Celebrates series starts Dec 2026
 const now=new Date();
-let view="year",cur={y:now.getFullYear()+(now.getMonth()===11?1:0),m:(now.getMonth()+1)%12};
-let filter=null,items=[],db=null,canWrite=false,editing=null;
+// open on this month, in the list view unless the visitor picked another view before
+let view="list",cur={y:now.getFullYear(),m:now.getMonth()};
+let filter=null,items=[];
 try{const s=JSON.parse(localStorage.getItem("cal-view")||"{}");if(s.view)view=s.view;}catch(e){}
+let editCode=null;try{editCode=sessionStorage.getItem("cal-code");}catch(e){}
 
 const pad=n=>String(n).padStart(2,"0");
 const iso=(y,m,d)=>`${y}-${pad(m+1)}-${pad(d)}`;
 const todayIso=iso(now.getFullYear(),now.getMonth(),now.getDate());
+const soonIso=(()=>{const t=new Date(now);t.setDate(t.getDate()+3);return iso(t.getFullYear(),t.getMonth(),t.getDate());})();
 function el(tag,cls,text){const e=document.createElement(tag);if(cls)e.className=cls;if(text!=null)e.textContent=text;return e;}
 function celebrates(y,m){return (y>START.y||(y===START.y&&m>=START.m))?{date:iso(y,m,1),title:`Bonchon Celebrates ${TH_M[m].slice(0,3)}. — เลื่อนตำแหน่ง · ชื่นชม KPI · ครบรอบ`,channel:"Bonchon Club",owner:"L&D",cel:true}:null;}
 function eventsOn(d){return items.filter(i=>i.date===d);}
 function monthEvents(y,m){const p=`${y}-${pad(m+1)}`;const c=celebrates(y,m);const list=items.filter(i=>i.date&&i.date.startsWith(p));return (c?[c]:[]).concat(list).sort((a,b)=>a.date<b.date?-1:a.date>b.date?1:(a.cel?-1:1));}
+// late = post date passed and not yet approved; soon = within 3 days and still idea / in progress
+function dueState(it){if(it.cel||!it.date)return null;const st=it.status||"ไอเดีย";
+  if(it.date<todayIso&&st!=="อนุมัติแล้ว"&&st!=="โพสต์แล้ว")return "late";
+  if(it.date>=todayIso&&it.date<=soonIso&&(st==="ไอเดีย"||st==="กำลังทำ"))return "soon";return null;}
+function dueBadge(it){const s=dueState(it);if(!s)return null;return el("span","due "+s,s==="late"?"เลยกำหนด":"ใกล้วันโพสต์");}
 
 function render(){
-  for(const b of document.querySelectorAll(".seg button"))b.setAria=b.setAttribute("aria-pressed",String(b.dataset.v===view));
+  for(const b of document.querySelectorAll(".seg button"))b.setAttribute("aria-pressed",String(b.dataset.v===view));
   document.getElementById("label").textContent=view==="year"?`ปี ${cur.y} (พ.ศ. ${cur.y+543})`:`${TH_M[cur.m]} ${cur.y+543}`;
+  const e=document.getElementById("edit");e.classList.toggle("on",!!editCode);e.textContent=editCode?"✓ โหมดแก้ไข (กดเพื่อออก)":"✎ โหมดแก้ไข";
+  document.getElementById("add").hidden=!editCode;
   summary();ownersList();document.getElementById("hint").hidden=view==="list";const v=document.getElementById("view");v.replaceChildren(view==="year"?yearView():view==="month"?monthView():listView());
 }
 const STS=["ไอเดีย","กำลังทำ","รอตรวจ","อนุมัติแล้ว","โพสต์แล้ว"];
 const TEAMS=["P&C","L&D","OPS","HR","AC","Mint","Elle"];
+const SB="https://gwzsjlxvvpuslevlfqdt.supabase.co",KEY="sb_publishable_krV9mWs-5fZEXEGNUfVrcw_5t64sWCd";
+async function rpc(name,body){const r=await fetch(SB+"/rest/v1/rpc/"+name,{method:"POST",headers:{apikey:KEY,Authorization:"Bearer "+KEY,"Content-Type":"application/json"},body:JSON.stringify(body)});
+  const t=await r.text();let j=null;try{j=t?JSON.parse(t):null;}catch(e){}if(!r.ok){const err=new Error(j&&j.message||r.status);err.code=j&&j.code;throw err;}return j;}
 async function saveWork(it,owner,status,okEl){
   okEl.textContent="กำลังบันทึก…";
-  try{const r=await fetch(SB+"/rest/v1/rpc/cc_set_work",{method:"POST",headers:{apikey:KEY,Authorization:"Bearer "+KEY,"Content-Type":"application/json"},body:JSON.stringify({p_id:it.id,p_owner:owner,p_status:status})});
-    if(!r.ok)throw new Error(r.status);it.owner=owner;it.status=status;okEl.textContent="บันทึกแล้ว ✓";summary();}
+  try{await rpc("cc_set_work",{p_id:it.id,p_owner:owner,p_status:status});it.owner=owner;it.status=status;okEl.textContent="บันทึกแล้ว ✓";summary();}
   catch(e){okEl.textContent="บันทึกไม่ได้ ลองใหม่";}
 }
 function workControls(it){
@@ -169,34 +205,99 @@ function workControls(it){
   const ok=el("span","ok");
   sel.onchange=()=>{sel.className="st-"+sel.value;saveWork(it,inp.value.trim(),sel.value,ok);};
   inp.onchange=()=>saveWork(it,inp.value.trim(),sel.value,ok);
-  w.append(inp,sel,ok);return w;
+  w.append(inp,sel,ok);
+  if(editCode){const b=el("button","lnk","แก้ไขทั้งหมด");b.type="button";b.onclick=e=>{e.stopPropagation();openEditor(it);};w.append(b);}
+  return w;
 }
 function ownersList(){let dl=document.getElementById("owners");if(!dl){dl=el("datalist");dl.id="owners";document.body.append(dl);}
   const names=new Set(TEAMS);items.forEach(i=>i.owner&&names.add(i.owner));dl.replaceChildren(...[...names].map(n=>{const o=el("option");o.value=n;return o;}));}
-function openDay(ds){
-  closeDay();const [y,m,d]=ds.split("-").map(Number);
+function datalist(id,vals){let dl=document.getElementById(id);if(!dl){dl=el("datalist");dl.id=id;document.body.append(dl);}
+  dl.replaceChildren(...[...new Set(vals.filter(Boolean))].map(n=>{const o=el("option");o.value=n;return o;}));}
+
+/* side panel */
+let openDs=null;
+function shell(title){closeDay();
   const scrim=el("div","scrim");scrim.onclick=closeDay;
   const p=el("aside","panel");p.setAttribute("role","dialog");p.setAttribute("aria-modal","true");p.id="panel";
-  const top=el("div","top");const h=el("h2",null,`${TH_D[new Date(y,m-1,d).getDay()]}. ${d} ${TH_M[m-1]} ${y+543}`);
+  const top=el("div","top");const h=el("h2",null,title);
   const x=el("button","btn","ปิด");x.type="button";x.onclick=closeDay;top.append(h,x);p.append(top);
+  document.body.append(scrim,p);return {p,x};}
+function thDate(ds){const [y,m,d]=ds.split("-").map(Number);return `${TH_D[new Date(y,m-1,d).getDay()]}. ${d} ${TH_M[m-1]} ${y+543}`;}
+function openDay(ds){
+  const [y,m,d]=ds.split("-").map(Number);const {p,x}=shell(thDate(ds));openDs=ds;
   const list=[];const c=d===1?celebrates(y,m-1):null;if(c)list.push(c);list.push(...eventsOn(ds));
   if(!list.length)p.append(el("div","empty","วันนี้ยังไม่มีคอนเทนต์"));
-  for(const it of list){const card=el("div","card"+(it.cel?" cel":""));card.append(el("div","t",it.title));
+  for(const it of list){const card=el("div","card"+(it.cel?" cel":""));const t=el("div","t",it.title);const b=dueBadge(it);if(b)t.append(b);card.append(t);
     const meta=[it.channel,it.format].filter(Boolean).join(" · ");if(meta)card.append(el("div","m",meta));
     if(it.note)card.append(el("div","m",it.note));
     if(it.cel)card.append(el("div","m","โพสต์ประจำทุกวันที่ 1 · ผู้รับผิดชอบ "+it.owner));else card.append(workControls(it));
     p.append(card);}
+  if(editCode){const a=el("button","btn primary","+ เพิ่มงานวันนี้");a.type="button";a.onclick=()=>openEditor(null,ds);p.append(a);}
   const mv=el("button","btn","ดูทั้งเดือน →");mv.type="button";mv.onclick=()=>{closeDay();cur={y,m:m-1};setView("month");};p.append(mv);
-  document.body.append(scrim,p);x.focus();
+  x.focus();
 }
-function closeDay(){document.querySelectorAll(".scrim,#panel").forEach(e=>e.remove());}
+function closeDay(){openDs=null;document.querySelectorAll(".scrim,#panel").forEach(e=>e.remove());}
 document.addEventListener("keydown",e=>{if(e.key==="Escape")closeDay();});
+
+/* full editor (edit mode only) */
+function field(label,input,full){const l=el("label",full?"full":null,label);l.append(input);return l;}
+function openEditor(it,ds){
+  if(!editCode){askCode(()=>openEditor(it,ds));return;}
+  const {p,x}=shell(it?"แก้ไขงาน":"เพิ่มงานใหม่");openDs=null;
+  const f=el("form","editor");
+  const date=el("input");date.type="date";date.required=true;date.value=it?it.date:(ds||todayIso);
+  const title=el("input");title.required=true;title.maxLength=200;title.value=it?it.title:"";
+  const ch=el("input");ch.maxLength=80;ch.value=it&&it.channel||"";ch.setAttribute("list","channels");
+  const fm=el("input");fm.maxLength=80;fm.value=it&&it.format||"";fm.setAttribute("list","formats");
+  const ow=el("input");ow.maxLength=60;ow.value=it&&it.owner||"";ow.setAttribute("list","owners");
+  const st=el("select");for(const s of STS){const o=el("option",null,s);o.value=s;st.append(o);}st.value=it&&it.status||"ไอเดีย";
+  const note=el("textarea");note.rows=3;note.maxLength=1000;note.value=it&&it.note||"";
+  datalist("channels",items.map(i=>i.channel).concat(["Bonchon Club","อีเมล","Facebook","LINE"]));
+  datalist("formats",items.map(i=>i.format));
+  f.append(field("วันที่โพสต์",date),field("สถานะ",st),field("ชื่องาน",title,true),field("ช่องทาง",ch),field("รูปแบบ",fm),field("คนทำ",ow,true),field("หมายเหตุ / ลิงก์",note,true));
+  const acts=el("div","acts");const save=el("button","btn primary","บันทึก");save.type="submit";
+  const cancel=el("button","btn","ยกเลิก");cancel.type="button";cancel.onclick=()=>it||ds?openDay(it?it.date:ds):closeDay();
+  const msg=el("span","msg");acts.append(save,cancel);
+  if(it){const del=el("button","btn","ลบงานนี้");del.type="button";del.style.marginLeft="auto";del.style.color="#dc2626";
+    del.onclick=async()=>{if(!confirm(`ลบ “${it.title}” ใช่ไหม? ลบแล้วกู้คืนไม่ได้`))return;msg.textContent="กำลังลบ…";
+      try{await rpc("cc_delete_event",{p_code:editCode,p_id:it.id});items=items.filter(i=>i.id!==it.id);closeDay();render();}
+      catch(e){fail(e,msg);}};acts.append(del);}
+  acts.append(msg);f.append(acts);
+  f.onsubmit=async e=>{e.preventDefault();save.disabled=true;msg.className="msg";msg.textContent="กำลังบันทึก…";
+    try{await rpc("cc_save_event",{p_code:editCode,p_id:it?it.id:null,p_date:date.value,p_title:title.value,p_channel:ch.value,p_format:fm.value,p_owner:ow.value,p_status:st.value,p_note:note.value});
+      await load();const [y,m]=date.value.split("-").map(Number);cur={y,m:m-1};render();openDay(date.value);}
+    catch(err){fail(err,msg);save.disabled=false;}};
+  p.append(f);title.focus();
+}
+function fail(e,msg){msg.className="msg err";
+  if(e.code==="28000"){msg.textContent="รหัสแก้ไขไม่ถูกต้องแล้ว ออกจากโหมดแก้ไขให้แล้ว";setCode(null);}
+  else msg.textContent="บันทึกไม่ได้ ("+e.message+") ลองใหม่";}
+function setCode(c){editCode=c;try{c?sessionStorage.setItem("cal-code",c):sessionStorage.removeItem("cal-code");}catch(e){}render();}
+function askCode(then){
+  const {p}=shell("เข้าโหมดแก้ไข");
+  p.append(el("div","m","ใส่รหัสแก้ไขเพื่อเพิ่ม ลบ หรือแก้ชื่องาน วันที่ และรายละเอียด (ลงชื่อคนทำและเปลี่ยนสถานะได้โดยไม่ต้องใช้รหัส)"));
+  const f=el("form","editor");const inp=el("input");inp.type="password";inp.autocomplete="off";inp.required=true;
+  const acts=el("div","acts");const ok=el("button","btn primary","เข้าโหมดแก้ไข");ok.type="submit";const msg=el("span","msg");acts.append(ok,msg);
+  f.append(field("รหัสแก้ไข",inp,true),acts);p.append(f);inp.focus();
+  f.onsubmit=async e=>{e.preventDefault();ok.disabled=true;msg.className="msg";msg.textContent="กำลังตรวจ…";
+    try{const good=await rpc("cc_check_code",{p_code:inp.value});
+      if(good){setCode(inp.value);closeDay();if(then)then();}else{msg.className="msg err";msg.textContent="รหัสไม่ถูกต้อง";ok.disabled=false;inp.select();}}
+    catch(err){msg.className="msg err";msg.textContent="ตรวจรหัสไม่ได้ ลองใหม่";ok.disabled=false;}};
+}
+document.getElementById("edit").onclick=()=>{if(editCode)setCode(null);else askCode();};
+document.getElementById("add").onclick=()=>openEditor(null,view==="year"||cur.y!==now.getFullYear()||cur.m!==now.getMonth()?iso(cur.y,cur.m,1):todayIso);
+
 function summary(){const box=document.getElementById("sum");box.replaceChildren();
   const list=view==="year"?items.filter(i=>i.date&&i.date.startsWith(cur.y+"-")):monthEvents(cur.y,cur.m).filter(i=>!i.cel);
-  for(const s of STS){const n=list.filter(i=>i.status===s).length;const b=el("button","pill st-"+s,s+" "+n);b.type="button";
+  box.append(el("span","lbl",view==="year"?`สถานะงานปี ${cur.y+543}:`:`สถานะงาน ${TH_M[cur.m].slice(0,3)}.:`));
+  for(const s of STS){const n=list.filter(i=>(i.status||"ไอเดีย")===s).length;const b=el("button","pill st-"+s,s+" "+n);b.type="button";
     b.setAttribute("aria-pressed",String(filter===s));b.onclick=()=>{filter=filter===s?null:s;if(view==="year")view="list";render();};box.append(b);}
+  const late=items.filter(i=>dueState(i)==="late").length;
+  if(!late&&filter==="late")filter=null;
+  if(late){const b=el("button","pill alert","⚠ เลยกำหนด "+late+" งาน (ทุกเดือน)");b.type="button";b.setAttribute("aria-pressed",String(filter==="late"));
+    b.onclick=()=>{filter=filter==="late"?null:"late";if(filter)view="list";render();};box.append(b);}
   if(filter){const c=el("button","pill","✕ ดูทั้งหมด");c.type="button";c.onclick=()=>{filter=null;render();};box.append(c);}}
-function shown(it){return !filter||it.cel||it.status===filter;}
+function shown(it){return !filter||it.cel||(filter==="late"?dueState(it)==="late":(it.status||"ไอเดีย")===filter);}
 function yearView(){
   const g=el("div","year");
   for(let m=0;m<12;m++){
@@ -230,23 +331,25 @@ function monthView(){
     c.append(el("span","n",d));c.onclick=e=>{if(e.target.closest(".work"))return;openDay(ds);};
     const cel=d===1?celebrates(cur.y,cur.m):null;
     if(cel)c.append(el("div","chip cel","★ Bonchon Celebrates"));
-    for(const it of eventsOn(ds).filter(shown)){const b=el("button","chip"+(it.status?" st-"+it.status:""),it.title);b.type="button";b.title=[it.channel,it.owner,it.status].filter(Boolean).join(" · ");b.onclick=e=>{e.stopPropagation();openDay(ds);};c.append(b);}
+    for(const it of eventsOn(ds).filter(shown)){const late=dueState(it)==="late";
+      const b=el("button","chip"+(it.status?" st-"+it.status:"")+(late?" late":""),(late?"⚠ ":"")+it.title);b.type="button";b.title=[it.channel,it.owner,it.status,late?"เลยกำหนด":null].filter(Boolean).join(" · ");b.onclick=e=>{e.stopPropagation();openDay(ds);};c.append(b);}
     g.append(c);
   }
   return w;
 }
 function listView(){
-  const l=el("div","list");const ev=monthEvents(cur.y,cur.m).filter(it=>!filter||it.status===filter);
+  const l=el("div","list");
+  const ev=filter==="late"?items.filter(i=>dueState(i)==="late").sort((a,b)=>a.date<b.date?-1:1):monthEvents(cur.y,cur.m).filter(it=>!filter||(it.status||"ไอเดีย")===filter);
+  if(filter==="late")l.append(el("div","hint","งานที่เลยวันโพสต์แล้วแต่ยังไม่ “อนุมัติแล้ว” จากทุกเดือน"));
   if(!ev.length){l.append(el("div","empty",""+(filter?"ไม่มีงานสถานะ “"+filter+"” ในเดือนนี้":"ยังไม่มีคอนเทนต์ในเดือนนี้")));return l;}
   for(const it of ev){
-    const r=el("div","row"+(it.cel?" cel":""));const [y,m,d]=it.date.split("-").map(Number);
+    const r=el("div","row"+(it.cel?" cel":"")+(dueState(it)==="late"?" late":""));const [y,m,d]=it.date.split("-").map(Number);
     r.append(el("div","d",`${TH_D[new Date(y,m-1,d).getDay()]}. ${d} ${TH_M[m-1].slice(0,3)}.`));
-    const mid=el("div");mid.append(el("div","t",it.title));
+    const mid=el("div");const t=el("div","t",it.title);const b=dueBadge(it);if(b)t.append(b);mid.append(t);
     const meta=[it.channel,it.format,it.cel?it.owner:null].filter(Boolean).join(" · ");if(meta)mid.append(el("div","m",meta));
     if(it.note)mid.append(el("div","m",it.note));r.append(mid);
     const right=el("div");right.style.display="flex";right.style.gap="6px";right.style.alignItems="center";
-    if(it.cel){}else{right.append(workControls(it));}
-    
+    if(!it.cel)right.append(workControls(it));
     r.append(right);l.append(r);
   }
   return l;
@@ -258,17 +361,29 @@ document.getElementById("prev").onclick=()=>step(-1);
 document.getElementById("next").onclick=()=>step(1);
 document.getElementById("today").onclick=()=>{cur={y:now.getFullYear(),m:now.getMonth()};render();};
 
-const SB="https://gwzsjlxvvpuslevlfqdt.supabase.co",KEY="sb_publishable_krV9mWs-5fZEXEGNUfVrcw_5t64sWCd";
 render();
 async function load(){
   const st=document.getElementById("status");
   try{
     const r=await fetch(SB+"/rest/v1/cc_events?select=id,date,title,channel,format,owner,status,note&order=date",{headers:{apikey:KEY,Authorization:"Bearer "+KEY}});
     if(!r.ok)throw new Error(r.status);
-    items=await r.json();st.textContent=items.length+" คอนเทนต์ในแผน · อัปเดตล่าสุด "+new Date().toLocaleTimeString("th-TH",{hour:"2-digit",minute:"2-digit"});render();
+    items=await r.json();st.textContent=items.length+" คอนเทนต์ในแผน · อัปเดตล่าสุด "+new Date().toLocaleTimeString("th-TH",{hour:"2-digit",minute:"2-digit"});
+    // don't wipe a form someone is typing in; refresh an open day panel in place
+    const typing=document.activeElement&&document.activeElement.closest&&document.activeElement.closest("#panel input,#panel textarea,#panel select,.work");
+    if(!typing){render();if(openDs)openDay(openDs);}
   }catch(e){st.textContent="โหลดแผนไม่ได้ ลองรีเฟรชหน้า";}
 }
 load();setInterval(load,300000);
+
+// realtime: any change by anyone reloads the plan within a second or two
+let timer=null;const reload=()=>{clearTimeout(timer);timer=setTimeout(load,300);};
+try{
+  const {createClient}=await import("https://esm.sh/@supabase/supabase-js@2");
+  const sb=createClient(SB,KEY);const live=document.getElementById("live");
+  sb.channel("cc_events").on("postgres_changes",{event:"*",schema:"public",table:"cc_events"},reload)
+    .subscribe(s=>{const on=s==="SUBSCRIBED";live.classList.toggle("on",on);live.title=on?"เชื่อมต่อเรียลไทม์แล้ว — ใครแก้ จอนี้อัปเดตเอง":"ยังไม่เชื่อมต่อเรียลไทม์ (อัปเดตทุก 5 นาที)";if(on)reload();});
+  document.addEventListener("visibilitychange",()=>{if(!document.hidden)reload();});
+}catch(e){}
 </script>
 
 </body></html>
