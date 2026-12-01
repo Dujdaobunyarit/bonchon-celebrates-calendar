@@ -50,7 +50,7 @@ h1{font-family:var(--font-head);font-size:26px;margin:0;color:var(--ink);text-wr
 .chip.cel{background:var(--accent-soft);color:var(--accent);font-weight:600;cursor:default}
 /* list */
 .list{display:flex;flex-direction:column;gap:8px}
-.row{display:grid;grid-template-columns:110px 1fr auto;gap:12px;align-items:start;background:var(--panel);border:1px solid var(--line);border-radius:10px;padding:10px 12px}
+.row{display:grid;grid-template-columns:110px 1fr;gap:12px;align-items:start;background:var(--panel);border:1px solid var(--line);border-radius:10px;padding:10px 12px}
 .row .d{font-variant-numeric:tabular-nums;color:var(--muted)}
 .row .t{font-weight:600}
 .row .m{color:var(--muted);font-size:12px;margin-top:2px}
@@ -63,7 +63,9 @@ h1{font-family:var(--font-head);font-size:26px;margin:0;color:var(--ink);text-wr
 .chip[class*="st-"]{border-left:3px solid var(--s)}
 .sum{display:flex;flex-wrap:wrap;gap:8px;margin-bottom:14px}
 .sum .pill{font-size:12px;padding:4px 10px}
-.work{display:flex;flex-wrap:wrap;gap:6px;align-items:center;justify-content:flex-end}
+.work{display:flex;flex-wrap:wrap;gap:6px;align-items:center}
+.row>div:last-child{grid-column:2}
+@media (max-width:560px){.row>div:last-child{grid-column:1}}
 .work input,.work select{font:inherit;font-size:13px;color:var(--fg);background:var(--bg);border:1px solid var(--line);border-radius:6px;padding:5px 8px}
 .work input{width:150px}.work select{border-left:4px solid var(--s,var(--line))}
 .work .ok{font-size:11px;color:var(--muted);min-width:56px}
