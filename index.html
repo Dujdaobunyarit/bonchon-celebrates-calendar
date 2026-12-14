@@ -163,6 +163,15 @@ body{margin:0}
 .note.clamp{display:-webkit-box;-webkit-line-clamp:3;line-clamp:3;-webkit-box-orient:vertical;overflow:hidden}
 .more{all:unset;cursor:pointer;color:var(--accent);font-size:12px;margin-top:2px;display:inline-block}
 .more:focus-visible{outline:2px solid var(--accent)}
+.btn.del,.lnk.del{color:#dc2626}
+.panel .top .del{margin-left:auto}
+.ilist{display:flex;flex-direction:column;gap:10px;margin-top:8px}
+.panel .work input[type=search]{flex:1;min-width:140px;width:auto}
+.tag.miss{background:#fef3c7;color:#92400e;cursor:default}.tag.ok{background:#dcfce7;color:#166534;cursor:default}.tag.info{cursor:default}
+.editor .rf{display:flex;flex-direction:column;gap:6px;font-size:12px;color:var(--muted)}
+.refrow{display:flex;gap:6px;align-items:center}.refrow input{flex:1;min-width:0}
+.cap{white-space:pre-line;overflow-wrap:anywhere;font-size:12px;color:var(--fg);background:var(--chip);border-radius:8px;padding:8px 10px;line-height:1.55}
+.cnt{font-size:11px;color:var(--muted);align-self:flex-end}
 .gate{max-width:460px;margin:40px auto 0;background:var(--panel);border:1px solid var(--line);border-radius:14px;padding:24px}
 .gate h2{margin:0 0 8px;font-size:20px;color:var(--ink)}
 .gate p{margin:0 0 6px;color:var(--muted);font-size:14px;line-height:1.6}
@@ -222,6 +231,7 @@ body{margin:0}
     </div>
     <span class="grow"></span>
     <button class="btn" id="teambtn" type="button">👥 ทีม</button>
+    <button class="btn" id="ideas" type="button">💡 ไอเดีย</button>
     <button class="btn" id="series" type="button" hidden>🔁 งานประจำ</button>
     <button class="btn" id="mine" type="button" aria-pressed="false" hidden>👤 งานของฉัน</button>
     <button class="btn primary" id="add" type="button" hidden>+ เพิ่มงาน</button>
@@ -287,6 +297,7 @@ function noteEl(text,clamp){
 }
 function btn(text,cls,fn){const b=el("button",cls||"btn",text);b.type="button";if(fn)b.onclick=fn;return b;}
 const canEdit=()=>!!me,isAdmin=()=>!!me&&me.role==="admin",canApprove=()=>!!me&&(me.role==="admin"||!!me.can_approve);
+const canDelete=it=>!!it&&(isAdmin()||(canEdit()&&it.status==="ไอเดีย"));
 const approvers=()=>members.filter(m=>m.role==="admin"||m.can_approve).map(m=>m.display_name);
 function kindOf(it){const f=(it.format||"")+" "+(it.title||"");
   if(/วิดีโอ\s*\+\s*(รูป|artwork)/i.test(f))return "วิดีโอ + รูป";if(/วิดีโอ|video/i.test(f))return "วิดีโอ";if(/อีเมล/.test(f))return "อีเมล";
@@ -326,6 +337,7 @@ function render(){
   document.getElementById("label").textContent=view==="year"?`ปี ${cur.y} (พ.ศ. ${cur.y+543})`:`${TH_M[cur.m]} ${cur.y+543}`;
   const mb=document.getElementById("mine");mb.hidden=!me;mb.setAttribute("aria-pressed",String(mine&&!!me));mb.classList.toggle("on",mine&&!!me);
   document.getElementById("add").hidden=!canEdit();document.getElementById("series").hidden=!canEdit();document.getElementById("teambtn").textContent="👥 ทีม"+(members.length?` (${members.length})`:"");
+  {const n=items.filter(i=>i.status==="ไอเดีย").length;document.getElementById("ideas").textContent="💡 ไอเดีย"+(n?` (${n})`:"");}
   document.getElementById("hint").textContent=view==="dash"?"สรุปภาพรวมเดือนนี้ · กด “พิมพ์ / PDF” เพื่อบันทึกส่งหัวหน้า"
     :!me?"ดูแผนได้ทุกคน · ทีมงานกด “เข้าสู่ระบบ” มุมขวาบนเพื่ออัปเดตงาน"
     :view==="board"?"ลากการ์ดไปคอลัมน์อื่นเพื่อเปลี่ยนสถานะ · กดการ์ดเพื่อแก้ไข คอมเมนต์ และดูประวัติ":"กดงานเพื่อแก้ไข คอมเมนต์ และดูประวัติ · ใครแก้ จอทุกคนอัปเดตเอง";
@@ -381,7 +393,7 @@ function shell(title){closeAll();
   const p=el("aside","panel");p.setAttribute("role","dialog");p.setAttribute("aria-modal","true");p.id="panel";
   const top=el("div","top");const x=btn("ปิด","btn",closeAll);top.append(el("h2",null,title),x);p.append(top);
   document.body.append(scrim,p);return {p,x};}
-function closeAll(){openDs=null;openTaskId=null;document.querySelectorAll(".scrim,#panel").forEach(e=>e.remove());}
+function closeAll(){openDs=null;openTaskId=null;ideasOpen=false;document.querySelectorAll(".scrim,#panel").forEach(e=>e.remove());}
 document.addEventListener("keydown",e=>{if(e.key==="Escape")closeAll();});
 function field(label,input,full){const l=el("label",full?"full":null,label);l.append(input);return l;}
 
@@ -393,7 +405,8 @@ function openDay(ds){
     const meta=[it.channel,it.format,it.owner].filter(Boolean).join(" · ");if(meta)card.append(el("div","m",meta));
     if(!it.cel){const bg=badges(it);if(bg)card.append(bg);}
     if(it.cel)card.append(el("div","m","โพสต์ประจำทุกวันที่ 1"));
-    else{card.append(workControls(it));card.append(btn(canEdit()?"เปิดงาน · แก้ไข · คอมเมนต์ →":"ดูรายละเอียด →","lnk",()=>openTask(it.id)));}
+    else{card.append(workControls(it));const r=el("div","work");r.append(btn(canEdit()?"เปิดงาน · แก้ไข · คอมเมนต์ →":"ดูรายละเอียด →","lnk",()=>openTask(it.id)));
+      if(canDelete(it))r.append(delBtn(it,()=>openDay(ds)));card.append(r);}
     p.append(card);}
   if(canEdit())p.append(btn("+ เพิ่มงานวันนี้","btn primary",()=>openTask(null,ds)));
   p.append(btn("ดูทั้งเดือน →","btn",()=>{closeAll();cur={y,m:m-1};setView("month");}));
@@ -403,7 +416,8 @@ function openDay(ds){
 async function openTask(id,ds){
   const it=id?items.find(i=>i.id===id):null;if(id&&!it)return;
   if(!it&&!canEdit()){openLogin();return;}
-  const {p}=shell(it?"รายละเอียดงาน":"เพิ่มงานใหม่");openTaskId=id||null;
+  const {p,x}=shell(it?"รายละเอียดงาน":"เพิ่มงานใหม่");openTaskId=id||null;
+  if(it&&canDelete(it))x.before(delBtn(it,closeAll,"btn del"));
   if(canEdit()){
     const f=el("form","editor");
     const date=el("input");date.type="date";date.required=true;date.value=it?it.date:(ds||todayIso);
@@ -418,17 +432,16 @@ async function openTask(id,ds){
     const tg=el("input");tg.maxLength=300;tg.placeholder="คั่นด้วยจุลภาค เช่น Non USC, Training Store";tg.value=(it&&it.tags||[]).join(", ");
     const lk=el("input");lk.type="url";lk.maxLength=500;lk.placeholder="https://… (Canva / Drive)";lk.value=it&&it.link||"";
     const note=el("textarea");note.rows=3;note.maxLength=2000;note.value=it&&it.note||"";
+    const cap=el("textarea");cap.rows=4;cap.maxLength=2200;cap.placeholder="แคปชั่นพร้อมโพสต์ (ใส่แฮชแท็กได้)";cap.value=it&&it.caption||"";
     datalist("channels",items.map(i=>i.channel).concat(["Bonchon Club","อีเมล","Facebook","LINE"]));
     datalist("formats",items.map(i=>i.format));datalist("teams",TEAMS.concat(items.map(i=>i.owner)));
     f.append(field("ชื่องาน",title,true),field("วันที่โพสต์",date),field("วันส่งร่าง",dd),field("สถานะ",st),field("ความสำคัญ",pr),field("ผู้รับผิดชอบ",as),field("ทีม",team),field("ช่องทาง",ch),field("รูปแบบ",fm),
-      field("แท็ก",tg,true),field("ลิงก์ไฟล์ (Canva / Drive)",lk,true),field("หมายเหตุ",note,true));
+      field("แท็ก",tg,true),field("ลิงก์ไฟล์ (Canva / Drive)",lk,true),field("หมายเหตุ",note,true),field("✍️ แคปชั่นสำหรับโพสต์",cap,true));
     const acts=el("div","acts");const save=el("button","btn primary","บันทึก");save.type="submit";const msg=el("span","msg");acts.append(save);
-    if(it&&isAdmin()){const del=btn("ลบงานนี้","btn danger",async()=>{if(!confirm(`ลบ “${it.title}” ใช่ไหม? ลบแล้วกู้คืนไม่ได้`))return;
-      const {error}=await sb.from("cc_events").delete().eq("id",it.id);if(error){msg.className="msg err";msg.textContent="ลบไม่ได้";return;}
-      items=items.filter(i=>i.id!==it.id);closeAll();render();});acts.append(del);}
+    if(it&&canDelete(it))acts.append(btn("ลบงานนี้","btn danger",()=>deleteTask(it,closeAll)));
     acts.append(msg);f.append(acts);
     f.onsubmit=async e=>{e.preventDefault();save.disabled=true;msg.className="msg";msg.textContent="กำลังบันทึก…";
-      const row={date:date.value,title:title.value.trim(),channel:ch.value.trim()||null,format:fm.value.trim()||null,owner:team.value.trim()||null,assignee_id:as.value||null,status:st.value,note:note.value.trim()||null,
+      const row={date:date.value,title:title.value.trim(),channel:ch.value.trim()||null,format:fm.value.trim()||null,owner:team.value.trim()||null,assignee_id:as.value||null,status:st.value,note:note.value.trim()||null,caption:cap.value.trim()||null,
         draft_due:dd.value||null,priority:pr.value,tags:parseTags(tg.value),link:lk.value.trim()||null};
       if(!it)row.checklist=defaultChecklist(kindOf(row));
       const q=it?sb.from("cc_events").update(row).eq("id",it.id).select("id"):sb.from("cc_events").insert(row).select("id");
@@ -440,7 +453,7 @@ async function openTask(id,ds){
   }else{
     const card=el("div","card");const t=el("div","t",it.title);const b=dueBadge(it);if(b)t.append(b);card.append(t);
     card.append(el("div","m",thDate(it.date)+" · "+[it.channel,it.format,it.owner].filter(Boolean).join(" · ")));
-    card.append(workControls(it));if(it.note)card.append(noteEl(it.note,false));const bg=badges(it);if(bg)card.append(bg);p.append(card);
+    card.append(workControls(it));if(it.note)card.append(noteEl(it.note,false));if(it.caption)card.append(captionBox(it.caption));const bg=badges(it);if(bg)card.append(bg);p.append(card);
     p.append(el("div","m","เข้าสู่ระบบเพื่อแก้ไข คอมเมนต์ และดูประวัติ"));
   }
   if(it&&it.approved_by)p.append(el("div","okline","✅ อนุมัติโดย "+(memberName(it.approved_by)||"?")+(it.approved_at?" · "+when(it.approved_at):"")+(it.posted_at?" · โพสต์ "+when(it.posted_at):"")));
@@ -473,7 +486,7 @@ function checklistSection(it){
     f.onsubmit=e=>{e.preventDefault();const t=inp.value.trim();if(!t||cl.length>=20)return;save(cl.concat({t,done:false}));};box.append(f);
     const k=kindOf(it);box.append(btn("ใช้เช็กลิสต์มาตรฐานของงาน"+(k==="อื่นๆ"?"":k),"lnk",()=>{if(cl.length&&!confirm("แทนที่เช็กลิสต์เดิม?"))return;save(defaultChecklist(k));}));}
   draw();return cs;}
-const FIELD={date:"วันที่",title:"ชื่องาน",channel:"ช่องทาง",format:"รูปแบบ",owner:"ทีม",status:"สถานะ",note:"หมายเหตุ",assignee_id:"ผู้รับผิดชอบ",draft_due:"วันส่งร่าง",priority:"ความสำคัญ",tags:"แท็ก",link:"ลิงก์ไฟล์"};
+const FIELD={date:"วันที่",title:"ชื่องาน",channel:"ช่องทาง",format:"รูปแบบ",owner:"ทีม",status:"สถานะ",note:"หมายเหตุ",assignee_id:"ผู้รับผิดชอบ",draft_due:"วันส่งร่าง",priority:"ความสำคัญ",tags:"แท็ก",link:"ลิงก์ไฟล์",caption:"แคปชั่น"};
 function fmtVal(k,v){if(v==null||v==="")return "—";if(Array.isArray(v))return v.join(", ")||"—";if(k==="assignee_id")return memberName(v)||"(คนที่ออกจากทีม)";if(k==="date"||k==="draft_due")return shortDate(v);const s=String(v);return s.length>40?s.slice(0,40)+"…":s;}
 async function loadThread(id){
   const p=document.getElementById("panel");if(!p||openTaskId!==id)return;
@@ -666,6 +679,131 @@ async function openJoin(){
   ok.focus();
 }
 
+/* ---------- idea bank: 6-field brief + วัดผล + refs, caption; add / edit / delete ---------- */
+const BRIEF=[
+  ["ctitle","📌","Content Title","ชื่อเรียกที่ชวนดู เช่น “ยินดีด้วย! CKC ร้านต้นแบบ Training Store”"],
+  ["idea","💡","Content Idea","เล่าไอเดียสั้นๆ: ทำอะไร ถ่ายอะไร ลงเมื่อไร"],
+  ["obj","🎯","Objective","ทำเพื่ออะไร + ประเภท KPI ในวงเล็บ เช่น ยกย่องทีมร้าน (Recognition)"],
+  ["target","👥","Target Audience","ใครคือคนดู เช่น ครูว์และหัวหน้ากะ"],
+  ["key","🔑","Key Message","ประโยคเดียวที่อยากให้จำ เช่น “มาตรฐานแบบนี้แหละ ที่ได้เป็นร้านต้นแบบ”"],
+  ["fmt","🎬","Content Format","Video / Reels / TikTok / AW / Carousel"],
+  ["kpi","📊","วัดผล","วัดยังไง เช่น ยอดเห็น ≥ 60% ของสมาชิก · คอมเมนต์ · ผู้สมัคร"]];
+const FMT_BY_KIND={"รูป":"AW","วิดีโอ":"Reels / TikTok","วิดีโอ + รูป":"Reels + AW","อีเมล":"อีเมล","อื่นๆ":""};
+const KIND_SUFFIX=/\s*\((?:รูป|วิดีโอ|วิดีโอ\s*\+\s*รูป|อีเมล)\)\s*$/;
+const PICT=/^(\p{Extended_Pictographic})️?\s*/u;
+function briefKey(e,label){
+  if(e==="📌")return /content\s*title/i.test(label)?"ctitle":null;
+  if(e==="✅")return /ต้องการ/.test(label)?"want":null; // older brief format
+  return {"💡":"idea","🎯":"obj","👥":"target","🔑":"key","🎬":"fmt","📊":"kpi","🔗":"ref"}[e]||null;}
+function parseBrief(note){
+  const b={refs:[]},before=[],after=[];BRIEF.forEach(([k])=>b[k]="");let inRef=false,seen=false,want="";
+  for(const raw of String(note||"").split("\n")){const line=raw.trim();const m=line.match(PICT);
+    if(m){const rest=line.slice(m[0].length);const c=/^https?:\/\//i.test(rest)?-1:rest.search(/[:：]/);const lab=c>=0&&c<=40;
+      const label=lab?rest.slice(0,c).trim():"",val=lab?rest.slice(c+1).trim():rest.trim();const k=briefKey(m[1],label||rest);
+      if(k==="ref"){inRef=true;seen=true;if(val&&!/^ref$/i.test(val))b.refs.push(val);continue;}
+      if(k){inRef=false;seen=true;if(k==="want")want=val;else b[k]=b[k]?b[k]+" · "+val:val;continue;}}
+    if(inRef&&(/^[•\-*]\s*/.test(line)||/^https?:\/\//i.test(line))){const r=line.replace(/^[•\-*]\s*/,"").trim();if(r)b.refs.push(r);continue;}
+    if(inRef&&!line)continue;
+    inRef=false;(seen?after:before).push(raw);}
+  if(want)b.idea=b.idea?b.idea+" · "+want:want;
+  b.before=before.join("\n").trim();b.after=after.join("\n").trim();return b;}
+function composeBrief(v){
+  const one=x=>String(x||"").replace(/\s*\n+\s*/g," · ").trim();
+  const lines=BRIEF.filter(([k])=>one(v[k])).map(([k,e,l])=>`${e} ${l}: ${one(v[k])}`);
+  const refs=v.refs.map(one).filter(Boolean);if(refs.length)lines.push("🔗 Ref:",...refs.map(r=>"• "+r));
+  return [String(v.before||"").trim(),lines.join("\n"),String(v.after||"").trim()].filter(Boolean).join("\n\n");}
+const missingParts=b=>BRIEF.filter(([k])=>!b[k]).map(([,,l])=>l).concat(b.refs.length?[]:["Ref"]);
+const refUrls=refs=>(refs.join(" ").match(URL_RE)||[]).map(u=>u.replace(/[.,;:!?)]+$/,""));
+function captionBox(text){const w=el("div");w.append(el("div","m","✍️ แคปชั่นสำหรับโพสต์"),el("div","cap",text));
+  const c=btn("📋 คัดลอกแคปชั่น","lnk",e=>{e.stopPropagation();copyText(text,e.currentTarget);});w.append(c);return w;}
+async function deleteTask(it,after){
+  if(!confirm(`ลบ “${it.title}” ใช่ไหม? ลบแล้วกู้คืนไม่ได้`))return;
+  const {error,count}=await sb.from("cc_events").delete({count:"exact"}).eq("id",it.id);
+  if(error||!count){alert("ลบไม่ได้"+(error?": "+error.message:" (ไม่มีสิทธิ์ — คนในทีมลบได้เฉพาะงานสถานะไอเดีย ส่วนงานอื่นให้ admin ลบ)"));return;}
+  items=items.filter(i=>i.id!==it.id);render();if(after)after();}
+function delBtn(it,after,cls){const b=btn("🗑 ลบ",cls||"lnk del",e=>{e.stopPropagation();deleteTask(it,after);});
+  b.onkeydown=e=>e.stopPropagation();b.title="ลบงานนี้";b.setAttribute("aria-label","ลบ "+it.title);return b;}
+let ideasOpen=false,ideaQuery="";
+function openIdeas(flash){
+  const {p}=shell("💡 คลังไอเดีย");ideasOpen=true;
+  if(flash)p.append(el("div","ok-box",flash));
+  const all=items.filter(i=>i.status==="ไอเดีย").sort((a,b)=>a.date<b.date?-1:a.date>b.date?1:0);
+  const top=el("div","work");
+  if(canEdit())top.append(btn("+ สร้างไอเดียใหม่","btn primary",()=>openIdea(null)));
+  const q=el("input");q.type="search";q.placeholder="ค้นหาไอเดีย…";q.value=ideaQuery;q.setAttribute("aria-label","ค้นหาไอเดีย");top.append(q);p.append(top);
+  if(!canEdit())p.append(el("div","m","ทีมงานกด “เข้าสู่ระบบ” มุมขวาบน เพื่อสร้าง แก้ หรือลบไอเดีย"));
+  const info=el("div","m"),list=el("div","ilist");p.append(info,list);
+  const draw=()=>{ideaQuery=q.value;const k=q.value.trim().toLowerCase();
+    const shown=k?all.filter(i=>[i.title,i.note,i.caption,i.channel,(i.tags||[]).join(" ")].join(" ").toLowerCase().includes(k)):all;
+    info.textContent=`ไอเดียทั้งหมด ${all.length} เรื่อง`+(k?` · ตรงกับคำค้น ${shown.length}`:"")+" · ทุกไอเดียควรมีบรีฟ 6 ข้อ + วัดผล + เรฟ + แคปชั่น";
+    list.replaceChildren();
+    if(!shown.length){list.append(el("div","empty",all.length?"ไม่พบไอเดียที่ค้นหา":"ยังไม่มีไอเดีย"+(canEdit()?" · กด “+ สร้างไอเดียใหม่”":"")));return;}
+    for(const it of shown){const b=parseBrief(it.note);const c=el("div","card");
+      c.append(el("div","t",it.title),el("div","m",thDate(it.date)+(it.channel?" · "+it.channel:"")+" · "+kindOf(it)));
+      if(b.ctitle)c.append(el("div","m","📌 "+b.ctitle));if(b.obj)c.append(el("div","m","🎯 "+b.obj));
+      const tg=el("div","bdg");const miss=missingParts(b);
+      tg.append(el("span","tag "+(miss.length?"miss":"ok"),miss.length?"ยังขาด: "+miss.join(", "):"บรีฟครบ ✓"));
+      if(b.refs.length)tg.append(el("span","tag info","🔗 "+b.refs.length+" เรฟ"));
+      tg.append(el("span","tag "+(it.caption?"info":"miss"),it.caption?"✍️ มีแคปชั่น":"ยังไม่มีแคปชั่น"));c.append(tg);
+      const a=el("div","work");
+      if(canEdit())a.append(btn("แก้ไข","btn",()=>openIdea(it)));
+      a.append(btn(canEdit()?"เปิดงานเต็ม":"ดูรายละเอียด","btn",()=>openTask(it.id)));
+      if(it.caption)a.append(btn("📋 คัดลอกแคปชั่น","btn",e=>copyText(it.caption,e.currentTarget)));
+      if(canDelete(it))a.append(btn("ลบ","btn danger",()=>deleteTask(it,()=>openIdeas())));
+      c.append(a);list.append(c);}};
+  q.oninput=draw;draw();
+}
+function openIdea(it){
+  if(!canEdit()){openLogin();return;}
+  const {p}=shell(it?"แก้ไขไอเดีย":"💡 สร้างไอเดียใหม่");const b=parseBrief(it&&it.note);
+  p.append(el("div","m","บรีฟหลัก 6 ข้อ + วัดผล + เรฟจาก TikTok / Facebook / IG + แคปชั่นสำหรับโพสต์"));
+  const f=el("form","editor");
+  const title=el("input");title.required=true;title.maxLength=180;title.placeholder="ชื่องานที่จะขึ้นในปฏิทิน";title.value=it?it.title.replace(KIND_SUFFIX,"").trim():"";
+  const kind=el("select");KINDS.forEach(k=>kind.append(new Option(k,k)));kind.value=it?kindOf(it):"รูป";
+  const date=el("input");date.type="date";date.required=true;date.value=it?it.date:addDays(todayIso,14);
+  const ch=el("input");ch.maxLength=80;ch.setAttribute("list","channels");ch.value=it?it.channel||"":"Bonchon Club";
+  const inp={};
+  for(const [k,,,ph] of BRIEF){const big=k==="idea"||k==="obj"||k==="kpi";const x=el(big?"textarea":"input");if(big)x.rows=k==="idea"?3:2;
+    x.required=true;x.maxLength=400;x.placeholder=ph;x.value=b[k];inp[k]=x;}
+  let fmtTouched=!!b.fmt;inp.fmt.oninput=()=>{fmtTouched=true;};
+  const syncFmt=()=>{if(!fmtTouched)inp.fmt.value=FMT_BY_KIND[kind.value]||"";};kind.onchange=syncFmt;syncFmt();
+  const refBox=el("div","refs");
+  const addRef=v=>{const r=el("div","refrow");const i=el("input");i.maxLength=300;i.value=v||"";i.setAttribute("aria-label","ลิงก์เรฟ");
+    i.placeholder="เช่น TikTok – ครูว์เล่าเส้นทางเติบโต https://www.tiktok.com/…";
+    const x=btn("✕","lnk",()=>{r.remove();if(!refBox.children.length)addRef("");});x.setAttribute("aria-label","ลบเรฟนี้");r.append(i,x);refBox.append(r);return i;};
+  (b.refs.length?b.refs:[""]).forEach(addRef);
+  const rf=el("div","rf full");rf.append(el("span",null,"🔗 Ref จาก TikTok / Facebook / IG (1 ช่องต่อ 1 ลิงก์)"),refBox,btn("+ เพิ่มเรฟ","lnk",()=>addRef("").focus()));
+  const cap=el("textarea");cap.rows=6;cap.maxLength=2200;cap.value=it&&it.caption||"";cap.placeholder="แคปชั่นพร้อมโพสต์ เช่น\nจากครูว์สู่ผู้จัดการใน 4 ปี 💪 …\n#BonchonThailand #BonchonClub";
+  const cnt=el("span","cnt");const upd=()=>{cnt.textContent=cap.value.length+" / 2200";};cap.oninput=upd;upd();
+  const capF=field("✍️ แคปชั่นสำหรับโพสต์",cap,true);capF.append(cnt);
+  const otherOrig=[b.before,b.after].filter(Boolean).join("\n");
+  const other=el("textarea");other.rows=2;other.maxLength=600;other.value=otherOrig;other.placeholder="เช่น ขอความยินยอมก่อนถ่าย";
+  const tg=el("input");tg.maxLength=300;tg.placeholder="คั่นด้วยจุลภาค เช่น เติบโต, ยกย่อง";tg.value=it?(it.tags||[]).join(", "):"";tg.setAttribute("list","ideatags");
+  datalist("channels",items.map(i=>i.channel).concat(["Bonchon Club","อีเมล","Facebook","LINE"]));
+  datalist("ideatags",["ไอเดียใหม่","เทรนนิ่ง","เติบโต","ยกย่อง","มีส่วนร่วม","สวัสดิการ","ครอบครัว"]);
+  f.append(field("ชื่องาน (ในปฏิทิน)",title,true),field("รูปแบบ",kind),field("วันที่อยากโพสต์",date),field("ช่องทาง",ch,true),
+    ...BRIEF.map(([k,e,l])=>field(e+" "+l,inp[k],true)),rf,capF,field("หมายเหตุอื่น (ไม่บังคับ)",other,true),field("แท็ก",tg,true));
+  const acts=el("div","acts");const save=el("button","btn primary",it?"บันทึก":"สร้างไอเดีย");save.type="submit";const msg=el("span","msg");
+  acts.append(save,btn("กลับคลังไอเดีย","btn",()=>openIdeas()));
+  if(it&&canDelete(it))acts.append(btn("ลบไอเดียนี้","btn danger",()=>deleteTask(it,()=>openIdeas())));
+  acts.append(msg);f.append(acts);p.append(f);title.focus();
+  f.onsubmit=async e=>{e.preventDefault();
+    const refs=[...refBox.querySelectorAll("input")].map(i=>i.value.trim()).filter(Boolean);
+    const v={refs};BRIEF.forEach(([k])=>v[k]=inp[k].value);
+    if(other.value.trim()===otherOrig.trim()){v.before=b.before;v.after=b.after;}else{v.before=other.value;v.after="";}
+    const note=composeBrief(v);const t=title.value.trim()+(kind.value==="อื่นๆ"?"":` (${kind.value})`);
+    if(note.length>2000||t.length>200){msg.className="msg err";msg.textContent=note.length>2000?`บรีฟยาวเกิน (${note.length}/2000 ตัวอักษร) ลองย่อให้สั้นลง`:"ชื่องานยาวเกินไป";return;}
+    save.disabled=true;msg.className="msg";msg.textContent="กำลังบันทึก…";
+    const row={title:t,date:date.value,channel:ch.value.trim()||null,note,caption:cap.value.trim()||null,tags:parseTags(tg.value)};
+    const main=refUrls(refs)[0]||null;
+    if(!it||!it.link||refUrls(b.refs).includes(it.link))row.link=main;
+    if(!it)Object.assign(row,{status:"ไอเดีย",priority:"ปกติ",checklist:defaultChecklist(kind.value==="อื่นๆ"?"รูป":kind.value)});
+    const q=it?sb.from("cc_events").update(row).eq("id",it.id).select("id"):sb.from("cc_events").insert(row).select("id");
+    const {data,error}=await q;save.disabled=false;
+    if(error||!data||!data.length){msg.className="msg err";msg.textContent="บันทึกไม่ได้ "+(error?"("+error.message+")":"(ไม่มีสิทธิ์)");return;}
+    await load();openIdeas(it?"บันทึกไอเดียแล้ว ✓":"สร้างไอเดียแล้ว ✓ อยู่ในปฏิทินวันที่ "+thDate(row.date));};
+}
+
 /* ---------- recurring tasks ---------- */
 async function loadSeries(){if(!me){series=[];return;}const {data}=await sb.from("cc_series").select("*").order("title");series=data||[];}
 const ruleText=s=>s.rule==="weekly"?"ทุกวัน"+WD[s.weekday]:"ทุกวันที่ "+s.day+" ของเดือน";
@@ -791,7 +929,7 @@ function listView(){
     const mid=el("div");const t=el("div","t",it.title);const b=dueBadge(it);if(b)t.append(b);mid.append(t);
     const meta=[it.channel,it.format,it.owner].filter(Boolean).join(" · ");if(meta)mid.append(el("div","m",meta));
     if(it.note)mid.append(noteEl(it.note,true));if(!it.cel){const bg=badges(it);if(bg)mid.append(bg);}r.append(mid);
-    const right=el("div");if(!it.cel){right.append(workControls(it));r.classList.add("click");r.onclick=()=>openTask(it.id);}
+    const right=el("div");if(!it.cel){right.append(workControls(it));if(canDelete(it))right.append(delBtn(it));r.classList.add("click");r.onclick=()=>openTask(it.id);}
     r.append(right);l.append(r);
   }
   return l;
@@ -807,7 +945,7 @@ function boardView(){
       const t=el("div","t",it.title);const b=dueBadge(it);if(b)t.append(b);c.append(t);
       c.append(el("div","m",shortDate(it.date)+(it.channel?" · "+it.channel:"")));
       c.append(el("div","m",it.assignee_id?"👤 "+memberName(it.assignee_id):"ยังไม่มีคนรับ"+(it.owner?" · "+it.owner:"")));
-      const bg=badges(it);if(bg)c.append(bg);
+      const bg=badges(it);if(bg)c.append(bg);if(canDelete(it))c.append(delBtn(it));
       if(canEdit()){c.draggable=true;c.ondragstart=e=>{e.dataTransfer.setData("text/plain",it.id);c.classList.add("drag");};c.ondragend=()=>c.classList.remove("drag");}
       col.append(c);}
     if(canEdit()){col.ondragover=e=>{e.preventDefault();col.classList.add("over");};col.ondragleave=()=>col.classList.remove("over");
@@ -825,6 +963,7 @@ document.getElementById("prev").onclick=()=>step(-1);
 document.getElementById("next").onclick=()=>step(1);
 document.getElementById("today").onclick=()=>{cur={y:now.getFullYear(),m:now.getMonth()};render();};
 document.getElementById("series").onclick=()=>openSeries();
+document.getElementById("ideas").onclick=()=>openIdeas();
 document.getElementById("teambtn").onclick=()=>openTeam();
 document.getElementById("mine").onclick=()=>{mine=!mine;setView(view);};
 document.getElementById("add").onclick=()=>openTask(null,view==="year"||cur.y!==now.getFullYear()||cur.m!==now.getMonth()?iso(cur.y,cur.m,1):todayIso);
@@ -837,11 +976,11 @@ async function loadMembers(){
 async function load(){
   if(TEAM_ONLY&&!me){items=[];return;}
   const st=document.getElementById("status");
-  const {data,error}=await sb.from("cc_events").select("id,date,title,channel,format,owner,status,note,assignee_id,updated_at,draft_due,priority,tags,link,checklist,series_id,approved_by,approved_at,posted_at").order("date");
+  const {data,error}=await sb.from("cc_events").select("id,date,title,channel,format,owner,status,note,caption,assignee_id,updated_at,draft_due,priority,tags,link,checklist,series_id,approved_by,approved_at,posted_at").order("date");
   if(error){st.textContent="โหลดแผนไม่ได้ ลองรีเฟรชหน้า";return;}
   items=data;st.textContent=items.length+" คอนเทนต์ในแผน · อัปเดตล่าสุด "+new Date().toLocaleTimeString("th-TH",{hour:"2-digit",minute:"2-digit"});
   const typing=document.activeElement&&document.activeElement.closest&&document.activeElement.closest("#panel input,#panel textarea,#panel select,.work");
-  if(!typing){render();if(openDs)openDay(openDs);}
+  if(!typing){render();if(openDs)openDay(openDs);else if(ideasOpen)openIdeas();}
 }
 let timer=null;const reload=()=>{clearTimeout(timer);timer=setTimeout(load,300);};
 let chan=null;
