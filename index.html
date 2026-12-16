@@ -164,6 +164,10 @@ body{margin:0}
 .more{all:unset;cursor:pointer;color:var(--accent);font-size:12px;margin-top:2px;display:inline-block}
 .more:focus-visible{outline:2px solid var(--accent)}
 .btn.del,.lnk.del{color:#dc2626}
+.row .d .tm{font-size:11px;color:var(--muted);font-weight:400}
+details.card>summary{cursor:pointer;font-weight:600;color:var(--fg)}
+.pwlist{max-height:220px;overflow:auto;border:1px solid var(--line);border-radius:8px;padding:6px 8px;display:flex;flex-direction:column;gap:3px;font-size:13px}
+.pwrow{display:flex;gap:6px;align-items:center}
 .imgdrop{border:1px dashed var(--line);border-radius:10px;padding:10px;display:flex;flex-direction:column;gap:8px;font-size:12px;color:var(--muted)}
 .imgdrop.over{border-color:var(--accent);background:rgba(184,74,32,.06)}
 .imghead{display:flex;align-items:center;gap:8px;flex-wrap:wrap}
@@ -318,8 +322,11 @@ const memberName=id=>{const m=members.find(x=>x.id===id);return m?m.display_name
 function celebrates(y,m){return (y>START.y||(y===START.y&&m>=START.m))?{date:iso(y,m,1),title:`Bonchon Celebrates ${TH_M[m].slice(0,3)}. — เลื่อนตำแหน่ง · ชื่นชม KPI · ครบรอบ`,channel:"Bonchon Club",owner:"L&D",cel:true}:null;}
 function eventsOn(d){return items.filter(i=>i.date===d);}
 function monthEvents(y,m){const p=`${y}-${pad(m+1)}`;const c=celebrates(y,m);const list=items.filter(i=>i.date&&i.date.startsWith(p));return (c?[c]:[]).concat(list).sort((a,b)=>a.date<b.date?-1:a.date>b.date?1:(a.cel?-1:1));}
+const hm=t=>t?String(t).slice(0,5):"";
+const nowHM=()=>{const d=new Date();return pad(d.getHours())+":"+pad(d.getMinutes());};
 function dueState(it){if(it.cel||!it.date)return null;const st=it.status||"ไอเดีย";
   if(it.date<todayIso&&st!=="อนุมัติแล้ว"&&st!=="โพสต์แล้ว")return "late";
+  if(it.date===todayIso&&it.post_time&&hm(it.post_time)<nowHM()&&st!=="อนุมัติแล้ว"&&st!=="โพสต์แล้ว")return "late";
   if(it.draft_due&&it.draft_due<todayIso&&(st==="ไอเดีย"||st==="กำลังทำ"))return "draft";
   if(it.date>=todayIso&&it.date<=soonIso&&(st==="ไอเดีย"||st==="กำลังทำ"))return "soon";return null;}
 function dueBadge(it){const s=dueState(it);return s?el("span","due "+s,{late:"เลยกำหนด",draft:"เลยวันส่งร่าง",soon:"ใกล้วันโพสต์"}[s]):null;}
@@ -358,6 +365,7 @@ function userBox(){
   if(!session){if(!TEAM_ONLY)u.append(btn("เข้าสู่ระบบ","btn",openLogin));return;}
   const name=me?me.display_name:session.user.email;
   const chip=el("span","who",name+(me&&me.team?" · "+me.team:""));if(isAdmin())chip.append(el("span","role","admin"));u.append(chip);
+  const kb=btn("🔑 รหัสผ่าน","btn",openPassword);kb.title="เปลี่ยนรหัสผ่าน";u.append(kb);
   u.append(btn("ออกจากระบบ","btn",async()=>{await sb.auth.signOut({scope:"local"});}));
   if(!TEAM_ONLY&&!me){bn.hidden=false;bn.textContent=`อีเมล ${session.user.email} ยังไม่ได้รับเชิญเข้าทีม — ดูแผนได้แต่แก้ไม่ได้ ให้ admin เชิญอีเมลนี้ในเมนู “👥 ทีม”`;}
 }
@@ -410,7 +418,7 @@ function openDay(ds){
   const list=[];const c=d===1?celebrates(y,m-1):null;if(c)list.push(c);list.push(...eventsOn(ds));
   if(!list.length)p.append(el("div","empty","วันนี้ยังไม่มีคอนเทนต์"));
   for(const it of list){const card=el("div","card"+(it.cel?" cel":""));const t=el("div","t",it.title);const b=dueBadge(it);if(b)t.append(b);card.append(t);
-    const meta=[it.channel,it.format,it.owner].filter(Boolean).join(" · ");if(meta)card.append(el("div","m",meta));
+    const meta=[it.post_time?"🕒 "+hm(it.post_time)+" น.":null,it.channel,it.format,it.owner].filter(Boolean).join(" · ");if(meta)card.append(el("div","m",meta));
     if(!it.cel){const bg=badges(it);if(bg)card.append(bg);if((it.images||[]).length)card.append(imgThumbs(it.images.slice(0,4)));}
     if(it.cel)card.append(el("div","m","โพสต์ประจำทุกวันที่ 1"));
     else{card.append(workControls(it));const r=el("div","work");r.append(btn(canEdit()?"เปิดงาน · แก้ไข · คอมเมนต์ →":"ดูรายละเอียด →","lnk",()=>openTask(it.id)));
@@ -429,11 +437,12 @@ async function openTask(id,ds){
   if(canEdit()){
     const f=el("form","editor");
     const date=el("input");date.type="date";date.required=true;date.value=it?it.date:(ds||todayIso);
+    const ptime=el("input");ptime.type="time";ptime.required=true;ptime.value=it&&it.post_time?hm(it.post_time):"";
     const title=el("input");title.required=true;title.maxLength=200;title.value=it?it.title:"";
     const ch=el("input");ch.maxLength=80;ch.value=it&&it.channel||"";ch.setAttribute("list","channels");
     const fm=el("input");fm.maxLength=80;fm.value=it&&it.format||"";fm.setAttribute("list","formats");
     const team=el("input");team.maxLength=60;team.value=it&&it.owner||"";team.setAttribute("list","teams");
-    const as=assigneeSelect(it?it.assignee_id:me.id);const st=statusSelect(it&&it.status,it);
+    const as=assigneeSelect(it?it.assignee_id:me.id);as.required=true;const st=statusSelect(it&&it.status,it);
     const dd=el("input");dd.type="date";dd.value=it?(it.draft_due||""):addDays(date.value,-2);let ddTouched=!!it;dd.oninput=()=>{ddTouched=true;};
     date.addEventListener("change",()=>{if(!ddTouched&&date.value)dd.value=addDays(date.value,-2);});
     const pr=el("select");PRI.forEach(x=>pr.append(new Option(x,x)));pr.value=it&&it.priority||"ปกติ";
@@ -444,13 +453,15 @@ async function openTask(id,ds){
     datalist("channels",items.map(i=>i.channel).concat(["Bonchon Club","อีเมล","Facebook","LINE"]));
     datalist("formats",items.map(i=>i.format));datalist("teams",TEAMS.concat(items.map(i=>i.owner)));
     const ib=imageBox(it,it&&it.images);pasteBox=ib.box;
-    f.append(field("ชื่องาน",title,true),field("วันที่โพสต์",date),field("วันส่งร่าง",dd),field("สถานะ",st),field("ความสำคัญ",pr),field("ผู้รับผิดชอบ",as),field("ทีม",team),field("ช่องทาง",ch),field("รูปแบบ",fm),
+    f.append(field("ชื่องาน",title,true),field("วันที่โพสต์",date),field("เวลาโพสต์ *",ptime),field("วันส่งร่าง",dd),field("สถานะ",st),field("ความสำคัญ",pr),field("ผู้รับผิดชอบ *",as),field("ทีม",team),field("ช่องทาง",ch),field("รูปแบบ",fm),
       field("แท็ก",tg,true),field("ลิงก์ไฟล์ (Canva / Drive)",lk,true),field("หมายเหตุ",note,true),field("✍️ แคปชั่นสำหรับโพสต์",cap,true),ib.box);
     const acts=el("div","acts");const save=el("button","btn primary","บันทึก");save.type="submit";const msg=el("span","msg");acts.append(save);
     if(it&&canDelete(it))acts.append(btn("ลบงานนี้","btn danger",()=>deleteTask(it,closeAll)));
     acts.append(msg);f.append(acts);
-    f.onsubmit=async e=>{e.preventDefault();save.disabled=true;msg.className="msg";msg.textContent="กำลังบันทึก…";
-      const row={date:date.value,title:title.value.trim(),channel:ch.value.trim()||null,format:fm.value.trim()||null,owner:team.value.trim()||null,assignee_id:as.value||null,status:st.value,note:note.value.trim()||null,caption:cap.value.trim()||null,
+    f.onsubmit=async e=>{e.preventDefault();if(!as.value){msg.className="msg err";msg.textContent="เลือกผู้รับผิดชอบก่อนบันทึก";as.focus();return;}
+      if(!ptime.value){msg.className="msg err";msg.textContent="ใส่เวลาโพสต์ก่อนบันทึก";ptime.focus();return;}
+      save.disabled=true;msg.className="msg";msg.textContent="กำลังบันทึก…";
+      const row={date:date.value,post_time:ptime.value,title:title.value.trim(),channel:ch.value.trim()||null,format:fm.value.trim()||null,owner:team.value.trim()||null,assignee_id:as.value||null,status:st.value,note:note.value.trim()||null,caption:cap.value.trim()||null,
         draft_due:dd.value||null,priority:pr.value,tags:parseTags(tg.value),link:lk.value.trim()||null};
       if(!it){row.checklist=defaultChecklist(kindOf(row));row.images=ib.get();}
       const q=it?sb.from("cc_events").update(row).eq("id",it.id).select("id"):sb.from("cc_events").insert(row).select("id");
@@ -461,7 +472,7 @@ async function openTask(id,ds){
     if(it&&it.status==="รอตรวจ"&&!canApprove())p.append(el("div","m","รอผู้อนุมัติ: "+(approvers().join(", ")||"ยังไม่ได้ตั้งผู้อนุมัติ (admin ตั้งได้ในเมนู “ทีม”)")));
   }else{
     const card=el("div","card");const t=el("div","t",it.title);const b=dueBadge(it);if(b)t.append(b);card.append(t);
-    card.append(el("div","m",thDate(it.date)+" · "+[it.channel,it.format,it.owner].filter(Boolean).join(" · ")));
+    card.append(el("div","m",thDate(it.date)+(it.post_time?" · "+hm(it.post_time)+" น.":"")+" · "+[it.channel,it.format,it.owner].filter(Boolean).join(" · ")));
     card.append(workControls(it));if(it.note)card.append(noteEl(it.note,false));if(it.caption)card.append(captionBox(it.caption));if((it.images||[]).length)card.append(imgThumbs(it.images));const bg=badges(it);if(bg)card.append(bg);p.append(card);
     p.append(el("div","m","เข้าสู่ระบบเพื่อแก้ไข คอมเมนต์ และดูประวัติ"));
   }
@@ -519,7 +530,7 @@ function datalist(id,vals){let dl=document.getElementById(id);if(!dl){dl=el("dat
 /* ---------- login ---------- */
 function openLogin(){
   const {p}=shell("เข้าสู่ระบบ");
-  p.append(el("div","m","ใส่อีเมลที่ได้รับเชิญ ระบบจะส่งลิงก์เข้าสู่ระบบไปที่อีเมล กดลิงก์บนเครื่องนี้ก็เข้าได้เลย ไม่ต้องตั้งรหัสผ่าน"));
+  p.append(el("div","m","ใส่อีเมลบริษัท + รหัสผ่านที่ admin แจ้ง · ยังไม่มีรหัส ขอลิงก์ทางอีเมลได้"));
   const f=loginForm();p.append(f);f.querySelector("input").focus();
 }
 /* only invited team members see the calendar; everyone else gets this screen */
@@ -531,7 +542,7 @@ function showGate(){
   if(!ready){g.append(el("p",null,"กำลังโหลด…"));return false;}
   if(!session){
     g.append(el("h2",null,"🔒 ปฏิทินนี้สำหรับคนในทีม"),
-      el("p",null,"เข้าสู่ระบบด้วยอีเมลที่ได้รับเชิญ ระบบจะส่งลิงก์ไปที่อีเมล กดลิงก์บนเครื่องนี้ก็เข้าได้เลย ไม่ต้องตั้งรหัสผ่าน"),
+      el("p",null,"เข้าสู่ระบบด้วยอีเมลบริษัท + รหัสผ่านที่ admin แจ้ง หรือขอลิงก์เข้าสู่ระบบทางอีเมล"),
       loginForm(),el("p","small","ยังไม่ได้รับเชิญ? ขอให้ admin ของทีมส่งลิงก์เชิญให้ แล้วเปิดลิงก์นั้นเพื่อกด “ยอมรับเข้าทีม”"));
   }else{
     const email=session.user.email||"";
@@ -614,17 +625,67 @@ async function sendMagic(email,redirect,b,msg){
   let error;try{({error}=await sb.auth.signInWithOtp({email,options:{emailRedirectTo:redirect,shouldCreateUser:true}}));}catch(e){error=e;}
   if(error){msg.className="msg err";msg.textContent=otpError(error,true);holdButton(b);return false;}
   otpCooldown(60);holdButton(b);return true;}
-function loginForm(){
-  const f=el("form","editor");const inp=el("input");inp.type="email";inp.required=true;inp.autocomplete="email";inp.placeholder="name@company.com";
-  try{inp.value=localStorage.getItem("cal-email")||"";}catch(_){}
-  const acts=el("div","acts");const ok=el("button","btn primary","ส่งลิงก์เข้าสู่ระบบ");ok.type="submit";const msg=el("span","msg");acts.append(ok,msg);
-  f.append(field("อีเมล",inp,true),acts,
-    el("div","m full","🔐 เข้าครั้งเดียว เครื่องนี้จำไว้ ครั้งต่อไปเปิดเว็บก็เข้าได้เลย ไม่ต้องขอลิงก์ใหม่ · กดลิงก์ในอีเมลบนเครื่องและเบราว์เซอร์เดียวกับที่ใช้เปิดปฏิทิน"));
-  if(otpWaitLeft()>0)holdButton(ok);
+function loginForm(fixedEmail,opt){opt=opt||{};
+  const f=el("form","editor");const inp=el("input");inp.type="email";inp.required=true;inp.autocomplete="username";inp.placeholder="name@company.com";
+  try{inp.value=fixedEmail||localStorage.getItem("cal-email")||"";}catch(_){}if(fixedEmail)inp.readOnly=true;
+  const pw=el("input");pw.type="password";pw.autocomplete="current-password";pw.maxLength=72;pw.placeholder="รหัสผ่านที่ admin แจ้ง หรือที่ตั้งเอง";
+  const acts=el("div","acts");const ok=el("button","btn primary","เข้าสู่ระบบ");ok.type="submit";const msg=el("span","msg");acts.append(ok);
+  const link=opt.noLink?null:btn("✉️ ส่งลิงก์ทางอีเมลแทน","btn");if(link)acts.append(link);acts.append(msg);
+  f.append(field("อีเมล",inp,true),field("รหัสผ่าน",pw,true),acts,
+    el("div","m full","🔐 เข้าครั้งเดียว เครื่องนี้จำไว้ ครั้งต่อไปเปิดเว็บก็เข้าได้เลย"+(link?" · ยังไม่มีรหัสผ่าน? ขอ admin ตั้งให้ หรือกด “ส่งลิงก์ทางอีเมลแทน” แล้วกดลิงก์บนเครื่องและเบราว์เซอร์เดียวกับที่เปิดปฏิทิน":"")));
+  if(link&&otpWaitLeft()>0)holdButton(link);
+  const email=()=>inp.value.trim().toLowerCase();
   f.onsubmit=async e=>{e.preventDefault();
-    if(await sendMagic(inp.value.trim().toLowerCase(),location.origin+location.pathname,ok,msg))msg.textContent="ส่งแล้ว ✓ เปิดอีเมล (เช็กโฟลเดอร์ Junk ด้วย) แล้วกดลิงก์ล่าสุด";};
+    if(!pw.value){msg.className="msg err";msg.textContent=link?"ใส่รหัสผ่าน หรือกด “ส่งลิงก์ทางอีเมลแทน”":"ใส่รหัสผ่าน";pw.focus();return;}
+    ok.disabled=true;msg.className="msg";msg.textContent="กำลังเข้าสู่ระบบ…";try{localStorage.setItem("cal-email",email());}catch(_){}
+    let error;try{({error}=await sb.auth.signInWithPassword({email:email(),password:pw.value}));}catch(x){error=x;}ok.disabled=false;
+    if(error){const m=String(error.message||error);msg.className="msg err";
+      msg.textContent=/invalid login/i.test(m)?"อีเมลหรือรหัสผ่านไม่ถูกต้อง · ยังไม่มีรหัส? ขอ admin ตั้งให้"+(link?" หรือกดส่งลิงก์ทางอีเมล":"")
+        :/not confirmed/i.test(m)?"บัญชีนี้ยังไม่ได้ยืนยัน ขอ admin ตั้งรหัสผ่านให้อีกครั้ง":/rate|too many/i.test(m)?"ลองหลายครั้งเกินไป รอสักครู่แล้วลองใหม่":"เข้าไม่ได้: "+m;return;}
+    pw.value="";msg.textContent="เข้าสู่ระบบแล้ว ✓";};
+  if(link)link.onclick=async()=>{if(!inp.reportValidity())return;
+    if(await sendMagic(email(),location.origin+location.pathname+(joinToken?"?join="+joinToken:""),link,msg))msg.textContent="ส่งแล้ว ✓ เปิดอีเมล (เช็กโฟลเดอร์ Junk ด้วย) แล้วกดลิงก์ล่าสุด";};
   return f;
 }
+function openPassword(){if(!session){openLogin();return;}const {p}=shell("🔑 เปลี่ยนรหัสผ่าน");
+  p.append(el("div","m",`บัญชี ${session.user.email} · ตั้งรหัสใหม่ไว้เข้าเว็บด้วยอีเมล + รหัสผ่าน (ใช้ได้ทุกเครื่อง)`));
+  const f=el("form","editor");const a=el("input"),b=el("input");
+  for(const x of [a,b]){x.type="password";x.autocomplete="new-password";x.required=true;x.minLength=8;x.maxLength=72;}
+  const acts=el("div","acts");const ok=el("button","btn primary","บันทึกรหัสใหม่");ok.type="submit";const msg=el("span","msg");acts.append(ok,msg);
+  f.append(field("รหัสผ่านใหม่ (อย่างน้อย 8 ตัวอักษร)",a,true),field("พิมพ์รหัสใหม่อีกครั้ง",b,true),acts);p.append(f);a.focus();
+  f.onsubmit=async e=>{e.preventDefault();if(a.value!==b.value){msg.className="msg err";msg.textContent="รหัสทั้งสองช่องไม่ตรงกัน";b.focus();return;}
+    ok.disabled=true;msg.className="msg";msg.textContent="กำลังบันทึก…";const {error}=await sb.auth.updateUser({password:a.value});ok.disabled=false;
+    if(error){const m=String(error.message||"");msg.className="msg err";
+      msg.textContent=/different/i.test(m)?"รหัสใหม่ต้องไม่ซ้ำรหัสเดิม":/reauth|recent/i.test(m)?"ต้องเข้าสู่ระบบใหม่ก่อนเปลี่ยนรหัส (ออกจากระบบแล้วเข้าใหม่)":/at least|short|weak|characters/i.test(m)?"รหัสสั้นหรือเดาง่ายเกินไป ลองรหัสที่ยาวขึ้น":"เปลี่ยนไม่ได้: "+m;return;}
+    a.value=b.value="";msg.textContent="เปลี่ยนรหัสผ่านแล้ว ✓ ครั้งหน้าใช้รหัสใหม่";};
+}
+/* admin: set a sign-in password for chosen members (edge function cc-set-password; the admin types the password) */
+function passwordTool(){const card=el("details","card");card.append(el("summary",null,"🔑 ตั้งรหัสผ่านให้สมาชิก (เข้าด้วยอีเมล + รหัสผ่าน ไม่ต้องรออีเมล)"));
+  const body=el("div");body.style.cssText="display:flex;flex-direction:column;gap:8px;margin-top:8px";card.append(body);
+  const row=(...kids)=>{const d=el("div","work");d.append(...kids);return d;};
+  const draw=()=>{body.replaceChildren();const boxes=[];const listBox=el("div","pwlist");
+    for(const m of [...members].sort((x,y)=>x.display_name.localeCompare(y.display_name,"th"))){const l=el("label","pwrow");const c=el("input");c.type="checkbox";c.value=m.id;c.checked=m.role!=="admin";boxes.push(c);
+      l.append(c,document.createTextNode(m.display_name+" · "+m.email+(m.role==="admin"?" (admin)":"")));listBox.append(l);}
+    const pw=el("input");pw.type="password";pw.autocomplete="new-password";pw.maxLength=72;pw.placeholder="รหัสที่จะตั้ง (อย่างน้อย 8 ตัว)";pw.setAttribute("aria-label","รหัสผ่านที่จะตั้งให้สมาชิก");
+    pw.style.cssText="font:inherit;padding:7px;border:1px solid var(--line);border-radius:6px;background:var(--bg);color:var(--fg);min-width:200px";
+    const eye=btn("👁 แสดง","lnk",()=>{pw.type=pw.type==="password"?"text":"password";eye.textContent=pw.type==="password"?"👁 แสดง":"🙈 ซ่อน";});
+    const go=btn("ตั้งรหัสผ่าน","btn primary");const msg=el("div","m");const res=el("div","m");
+    body.append(el("div","m","เลือกคน แล้วพิมพ์รหัสผ่าน · เขาเข้าเว็บด้วยอีเมลบริษัท + รหัสนี้ได้ทันที ไม่ต้องรออีเมล · ใครลืมรหัส ตั้งให้ใหม่ที่นี่ได้"),
+      row(btn("เลือกทั้งหมด","lnk",()=>boxes.forEach(x=>x.checked=true)),btn("ไม่เลือกเลย","lnk",()=>boxes.forEach(x=>x.checked=false))),
+      listBox,row(pw,eye,go),msg,res,
+      el("div","m","⚠️ ถ้าใช้รหัสเดียวกันทุกคน ใครรู้อีเมลกับรหัสก็เข้าแก้งานแทนคนนั้นได้ · admin ควรตั้งรหัสของตัวเองให้ต่างจากคนอื่น (ปุ่ม 🔑 รหัสผ่าน มุมขวาบน) · แนะนำให้แต่ละคนเปลี่ยนรหัสหลังเข้าครั้งแรก"));
+    go.onclick=async()=>{const ids=boxes.filter(x=>x.checked).map(x=>x.value);
+      if(!ids.length){msg.className="msg err";msg.textContent="ยังไม่ได้เลือกคน";return;}
+      if(pw.value.length<8){msg.className="msg err";msg.textContent="รหัสผ่านต้องยาวอย่างน้อย 8 ตัวอักษร";pw.focus();return;}
+      if(!confirm(`ตั้งรหัสผ่านให้ ${ids.length} คน? ใครมีรหัสเดิมอยู่ จะถูกแทนด้วยรหัสนี้`))return;
+      go.disabled=true;msg.className="msg";msg.textContent="กำลังตั้งรหัสผ่าน…";res.replaceChildren();
+      let data,error;try{({data,error}=await sb.functions.invoke("cc-set-password",{body:{member_ids:ids,password:pw.value}}));}catch(x){error=x;}go.disabled=false;
+      if(error){let t=String(error.message||error);try{const j=await error.context.json();t=j.error||j.message||t;}catch(_){}msg.className="msg err";msg.textContent="ตั้งไม่ได้: "+t;return;}
+      const rs=(data&&data.results)||[];const okN=rs.filter(r=>r.ok).length;pw.value="";pw.type="password";eye.textContent="👁 แสดง";
+      msg.className="msg";msg.textContent=`ตั้งรหัสผ่านแล้ว ${okN}/${rs.length} คน ✓`;
+      for(const r of rs)res.append(el("div",null,(r.ok?"✓ ":"✕ ")+r.name+(r.ok?"":" — "+r.error)));
+      if(okN)res.append(btn("📋 คัดลอกข้อความแจ้งทีม","btn",e=>copyText(`เข้าปฏิทินคอนเทนต์ Bonchon Celebrates ได้ที่\n${PUBLIC_URL}\nกด “เข้าสู่ระบบ” มุมขวาบน ใส่อีเมลบริษัท + รหัสผ่านที่แจ้งแยกไว้\nเข้าครั้งเดียว เครื่องจะจำไว้ · แนะนำเปลี่ยนรหัสหลังเข้าครั้งแรก (ปุ่ม 🔑 รหัสผ่าน มุมขวาบน)`,e.currentTarget)));};};
+  draw();card.redraw=draw;return card;}
 
 /* ---------- team: list for everyone, management + invite links for admin ---------- */
 const PUBLIC_URL="https://dujdaobunyarit.github.io/bonchon-celebrates-calendar/";
@@ -640,7 +701,8 @@ async function inviteLink(m,renew){const {data,error}=await sb.rpc("cc_invite_to
 const inviteMsg=(m,link)=>`สวัสดีค่ะ คุณ${m.display_name}
 ${me.display_name} เชิญเข้าทีม Bonchon Celebrates Calendar (ตารางคอนเทนต์ Engagement)
 กดลิงก์นี้ แล้วกด “ยอมรับเข้าทีม” ได้เลย
-${link}`;
+${link}
+(ถ้าได้รหัสผ่านจาก admin แล้ว เปิดลิงก์แล้วเข้าด้วยอีเมล + รหัสผ่านได้เลย ไม่ต้องรออีเมล)`;
 async function copyText(t,b){try{await navigator.clipboard.writeText(t);const o=b.textContent;b.textContent="คัดลอกแล้ว ✓";setTimeout(()=>{b.textContent=o;},1800);}catch(_){prompt("คัดลอกข้อความนี้",t);}}
 async function copyInvites(list,b){if(!list.length)return;const o=b.textContent;b.disabled=true;b.textContent="กำลังเตรียมลิงก์…";
   try{if(list.length===1){await copyText(inviteMsg(list[0],await inviteLink(list[0])),b);}
@@ -656,7 +718,7 @@ function statusLine(m){const by=m.invited_by?memberName(m.invited_by):"";
 async function openTeam(){
   await loadMembers();const {p}=shell("ทีม");const admin=isAdmin();
   const head=el("div","m");p.append(head);
-  let f,g,em,ta,preview=()=>{};
+  let f,g,em,ta,pwc=null,preview=()=>{};
   if(admin){
     const seg=el("div","seg");seg.setAttribute("role","group");seg.setAttribute("aria-label","วิธีเพิ่มคน");
     const one=btn("เพิ่มทีละคน",null),many=btn("วางหลายคน (จาก Outlook)",null);seg.append(one,many);p.append(seg);
@@ -683,9 +745,9 @@ async function openTeam(){
     one.onclick=()=>{mode("one");em.focus();};many.onclick=()=>{mode("many");ta.focus();};
     const inv=el("div","card");inv.style.display="none";
     const showInvite=rows=>{inv.style.display="";inv.replaceChildren(el("div","t","เชิญแล้ว ✓ "+rows.map(r=>r.display_name).join(", ")),
-      el("div","m","ส่งลิงก์ให้เขากด “ยอมรับเข้าทีม” ทาง Teams / LINE / อีเมล"),
+      el("div","m","ส่งลิงก์ให้เขากด “ยอมรับเข้าทีม” ทาง Teams / LINE / อีเมล · หรือตั้งรหัสผ่านให้ในหัวข้อ “🔑 ตั้งรหัสผ่านให้สมาชิก” ด้านล่าง แล้วแจ้งให้เข้าด้วยอีเมล + รหัสผ่าน"),
       btn(rows.length>1?`📋 คัดลอกลิงก์เชิญ (${rows.length} คน)`:"📋 คัดลอกลิงก์เชิญ","btn primary",e=>copyInvites(rows,e.currentTarget)));};
-    p.append(f,g,inv);mode("one");
+    pwc=passwordTool();p.append(f,g,inv,pwc);mode("one");
     f.onsubmit=async e=>{e.preventDefault();add.disabled=true;msg.className="msg";msg.textContent="กำลังเชิญ…";
       const row={email:em.value.trim().toLowerCase(),display_name:nm.value.trim(),team:tm.value.trim()||null,role:rl.value,can_approve:ap.value==="yes"};
       const {data,error}=await sb.from("cc_members").insert(row).select("id,display_name,email");
@@ -728,7 +790,7 @@ async function openTeam(){
       list.append(r);}
     if(!admin){const ad=members.filter(m=>m.role==="admin").map(m=>m.display_name);
       list.append(el("div","m",me?"admin เป็นคนเชิญคนใหม่เข้าทีม":"อยากเข้าทีมเพื่ออัปเดตงาน ให้ admin ส่งลิงก์เชิญให้"+(ad.length?" ("+ad.join(", ")+")":"")));}
-    if(g&&g.style.display!=="none")preview();}
+    if(g&&g.style.display!=="none")preview();if(pwc)pwc.redraw();}
   refresh();
 }
 
@@ -759,6 +821,7 @@ async function openJoin(){
   const acts=el("div","work");const ok=btn(info.joined?"เข้าสู่ระบบ":"✅ ยอมรับเข้าทีม","btn primary");const msg=el("div","m");
   acts.append(ok,btn("ไว้ทีหลัง","btn",()=>{dropJoin();closeAll();}));p.append(acts,msg);
   if(info.joined)p.append(el("div","m","คุณยอมรับเข้าทีมไปแล้ว กดเข้าสู่ระบบเพื่อใช้งานต่อ"));
+  p.append(el("h3",null,"หรือเข้าด้วยรหัสผ่านที่ admin แจ้ง"),loginForm(info.email,{noLink:true}));
   ok.onclick=async()=>{if(signedEmail)await sb.auth.signOut({scope:"local"});
     if(await sendMagic(info.email,location.origin+location.pathname+"?join="+token,ok,msg)){msg.className="m";
       msg.textContent=`ส่งลิงก์ยืนยันไปที่ ${info.email} แล้ว ✓ เปิดอีเมลแล้วกดลิงก์ ก็เข้าทีมได้ทันที (ถ้าไม่เจอ ดูในโฟลเดอร์ Junk)`;}};
@@ -847,7 +910,9 @@ function openIdea(it){
   const title=el("input");title.required=true;title.maxLength=180;title.placeholder="ชื่องานที่จะขึ้นในปฏิทิน";title.value=it?it.title.replace(KIND_SUFFIX,"").trim():"";
   const kind=el("select");KINDS.forEach(k=>kind.append(new Option(k,k)));kind.value=it?kindOf(it):"รูป";
   const date=el("input");date.type="date";date.required=true;date.value=it?it.date:addDays(todayIso,14);
+  const ptime=el("input");ptime.type="time";ptime.required=true;ptime.value=it&&it.post_time?hm(it.post_time):"";
   const ch=el("input");ch.maxLength=80;ch.setAttribute("list","channels");ch.value=it?it.channel||"":"Bonchon Club";
+  const who=assigneeSelect(it?it.assignee_id:me.id);who.required=true;
   const inp={};
   for(const [k,,,ph] of BRIEF){const big=k==="idea"||k==="obj"||k==="kpi";const x=el(big?"textarea":"input");if(big)x.rows=k==="idea"?3:2;
     x.required=true;x.maxLength=400;x.placeholder=ph;x.value=b[k];inp[k]=x;}
@@ -867,7 +932,7 @@ function openIdea(it){
   const tg=el("input");tg.maxLength=300;tg.placeholder="คั่นด้วยจุลภาค เช่น เติบโต, ยกย่อง";tg.value=it?(it.tags||[]).join(", "):"";tg.setAttribute("list","ideatags");
   datalist("channels",items.map(i=>i.channel).concat(["Bonchon Club","อีเมล","Facebook","LINE"]));
   datalist("ideatags",["ไอเดียใหม่","เทรนนิ่ง","เติบโต","ยกย่อง","มีส่วนร่วม","สวัสดิการ","ครอบครัว"]);
-  f.append(field("ชื่องาน (ในปฏิทิน)",title,true),field("รูปแบบ",kind),field("วันที่อยากโพสต์",date),field("ช่องทาง",ch,true),
+  f.append(field("ชื่องาน (ในปฏิทิน)",title,true),field("รูปแบบ",kind),field("วันที่อยากโพสต์",date),field("🕒 เวลาโพสต์ *",ptime),field("👤 ผู้รับผิดชอบ *",who),field("ช่องทาง",ch),
     ...BRIEF.map(([k,e,l])=>field(e+" "+l,inp[k],true)),rf,capF,field("หมายเหตุอื่น (ไม่บังคับ)",other,true),field("แท็ก",tg,true));
   const acts=el("div","acts");const save=el("button","btn primary",it?"บันทึก":"สร้างไอเดีย");save.type="submit";const msg=el("span","msg");
   acts.append(save,btn("กลับคลังไอเดีย","btn",()=>openIdeas()));
@@ -880,7 +945,9 @@ function openIdea(it){
     const note=composeBrief(v);const t=title.value.trim()+(kind.value==="อื่นๆ"?"":` (${kind.value})`);
     if(note.length>2000||t.length>200){msg.className="msg err";msg.textContent=note.length>2000?`บรีฟยาวเกิน (${note.length}/2000 ตัวอักษร) ลองย่อให้สั้นลง`:"ชื่องานยาวเกินไป";return;}
     save.disabled=true;msg.className="msg";msg.textContent="กำลังบันทึก…";
-    const row={title:t,date:date.value,channel:ch.value.trim()||null,note,caption:cap.value.trim()||null,tags:parseTags(tg.value)};
+    if(!who.value){save.disabled=false;msg.className="msg err";msg.textContent="เลือกผู้รับผิดชอบก่อนบันทึก";who.focus();return;}
+    if(!ptime.value){save.disabled=false;msg.className="msg err";msg.textContent="ใส่เวลาโพสต์ก่อนบันทึก";ptime.focus();return;}
+    const row={title:t,date:date.value,post_time:ptime.value,assignee_id:who.value,channel:ch.value.trim()||null,note,caption:cap.value.trim()||null,tags:parseTags(tg.value)};
     const main=refUrls(refs)[0]||null;
     if(!it||!it.link||refUrls(b.refs).includes(it.link))row.link=main;
     if(!it)Object.assign(row,{status:"ไอเดีย",priority:"ปกติ",checklist:defaultChecklist(kind.value==="อื่นๆ"?"รูป":kind.value)});
@@ -1011,7 +1078,7 @@ function listView(){
   if(!ev.length){l.append(el("div","empty",mine&&me?"ไม่มีงานของคุณในเดือนนี้":filter&&filter.startsWith("#")?"ไม่มีงานแท็ก "+filter+" ในเดือนนี้":filter?"ไม่มีงานสถานะ “"+filter+"” ในเดือนนี้":"ยังไม่มีคอนเทนต์ในเดือนนี้"));return l;}
   for(const it of ev){
     const r=el("div","row"+(it.cel?" cel":"")+(dueState(it)==="late"?" late":""));
-    r.append(el("div","d",shortDate(it.date)));
+    const dcol=el("div","d",shortDate(it.date));if(it.post_time)dcol.append(el("div","tm",hm(it.post_time)+" น."));r.append(dcol);
     const mid=el("div");const t=el("div","t",it.title);const b=dueBadge(it);if(b)t.append(b);mid.append(t);
     const meta=[it.channel,it.format,it.owner].filter(Boolean).join(" · ");if(meta)mid.append(el("div","m",meta));
     if(it.note)mid.append(noteEl(it.note,true));if(!it.cel){const bg=badges(it);if(bg)mid.append(bg);}r.append(mid);
@@ -1029,7 +1096,7 @@ function boardView(){
     for(const it of list){const late=dueState(it)==="late";
       const c=el("div","bcard"+(late?" late":""));c.tabIndex=0;c.onclick=()=>openTask(it.id);c.onkeydown=e=>{if(e.key==="Enter")openTask(it.id);};
       const t=el("div","t",it.title);const b=dueBadge(it);if(b)t.append(b);c.append(t);
-      c.append(el("div","m",shortDate(it.date)+(it.channel?" · "+it.channel:"")));
+      c.append(el("div","m",shortDate(it.date)+(it.post_time?" "+hm(it.post_time):"")+(it.channel?" · "+it.channel:"")));
       c.append(el("div","m",it.assignee_id?"👤 "+memberName(it.assignee_id):"ยังไม่มีคนรับ"+(it.owner?" · "+it.owner:"")));
       const bg=badges(it);if(bg)c.append(bg);if(canDelete(it))c.append(delBtn(it));
       if(canEdit()){c.draggable=true;c.ondragstart=e=>{e.dataTransfer.setData("text/plain",it.id);c.classList.add("drag");};c.ondragend=()=>c.classList.remove("drag");}
@@ -1062,7 +1129,7 @@ async function loadMembers(){
 async function load(){
   if(TEAM_ONLY&&!me){items=[];return;}
   const st=document.getElementById("status");
-  const {data,error}=await sb.from("cc_events").select("id,date,title,channel,format,owner,status,note,caption,images,assignee_id,updated_at,draft_due,priority,tags,link,checklist,series_id,approved_by,approved_at,posted_at").order("date");
+  const {data,error}=await sb.from("cc_events").select("id,date,post_time,title,channel,format,owner,status,note,caption,images,assignee_id,updated_at,draft_due,priority,tags,link,checklist,series_id,approved_by,approved_at,posted_at").order("date");
   if(error){st.textContent="โหลดแผนไม่ได้ ลองรีเฟรชหน้า";return;}
   items=data;st.textContent=items.length+" คอนเทนต์ในแผน · อัปเดตล่าสุด "+new Date().toLocaleTimeString("th-TH",{hour:"2-digit",minute:"2-digit"});
   const typing=document.activeElement&&document.activeElement.closest&&document.activeElement.closest("#panel input,#panel textarea,#panel select,.work");
@@ -1082,7 +1149,7 @@ function subscribe(){
 }
 async function enter(){ready=true;if(me||!TEAM_ONLY){await load();subscribe();genSeries();}else{items=[];unsubscribe();render();}}
 async function boot(){const {data}=await sb.auth.getSession();session=data.session;await loadMembers();await markJoined();await enter();if(joinToken)openJoin();else if(linkError)showLinkError();}
-sb.auth.onAuthStateChange(async(ev,s)=>{if(ev==="INITIAL_SESSION"||ev==="TOKEN_REFRESHED")return;
+sb.auth.onAuthStateChange(async(ev,s)=>{if(ev==="INITIAL_SESSION"||ev==="TOKEN_REFRESHED")return;if(ev==="USER_UPDATED"){if(s)session=s;return;}
   session=s;await loadMembers();await markJoined();closeAll();await enter();if(joinToken)openJoin();
   if(ev==="SIGNED_IN"&&location.hash.includes("access_token"))history.replaceState(null,"",location.pathname+location.search);});
 render();boot();setInterval(load,300000);
